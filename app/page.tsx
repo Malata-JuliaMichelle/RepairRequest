@@ -103,7 +103,12 @@ export default function Home() {
 
   if (authenticatedUser) {
     if (authenticatedUser.portalRole === "admin") {
-      return <AdminPortal onSignOut={handleSignOut} />;
+      return (
+        <AdminPortal
+          initialUser={authenticatedUser}
+          onSignOut={handleSignOut}
+        />
+      );
     }
 
     if (authenticatedUser.portalRole === "crew") {

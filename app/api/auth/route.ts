@@ -269,6 +269,7 @@ async function upsertUserByEmail(
   if (existing) {
     const updates: Record<string, unknown> = {};
     if (fields.name) updates.name = fields.name;
+    if (fields.role) updates.role = fields.role;
     if (hashedPassword !== undefined) updates.password_hash = hashedPassword;
     if (fields.dateOfBirth) updates.date_of_birth = fields.dateOfBirth;
     if (Object.keys(updates).length > 0) {

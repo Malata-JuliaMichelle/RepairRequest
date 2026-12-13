@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AdminPortal from "../components/AdminPortal";
+import type { AuthenticatedUser } from "../components/LoginCard";
 
 const SESSION_STORAGE_KEY = "jdjs_srs_auth_session_v1";
 
@@ -11,10 +12,14 @@ export default function AdminDashboardRoute() {
   // "checking" is the initial value on both server and client, so the first
   // render always matches. The saved session is checked after mount.
   const [status, setStatus] = useState<"checking" | "allowed">("checking");
+  const [sessionUser, setSessionUser] = useState<AuthenticatedUser | null>(
+    null
+  );
 
   useEffect(() => {
     Promise.resolve().then(() => {
       let isAdmin = false;
+      let parsedUser: AuthenticatedUser | null = null;
       try {
         const saved = localStorage.getItem(SESSION_STORAGE_KEY);
         if (saved) {
@@ -23,11 +28,15 @@ export default function AdminDashboardRoute() {
             !!parsed &&
             typeof parsed.email === "string" &&
             parsed.portalRole === "admin";
+          if (isAdmin) {
+            parsedUser = parsed as AuthenticatedUser;
+          }
         }
       } catch {
         // Unreadable session is treated as signed out
       }
       if (isAdmin) {
+        setSessionUser(parsedUser);
         setStatus("allowed");
       } else {
         router.replace("/");
@@ -41,6 +50,7 @@ export default function AdminDashboardRoute() {
 
   return (
     <AdminPortal
+      initialUser={sessionUser}
       onSignOut={() => {
         try {
           localStorage.removeItem(SESSION_STORAGE_KEY);

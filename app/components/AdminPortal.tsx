@@ -33,9 +33,11 @@ import {
   syncReportToSupabase,
 } from "@/lib/reports/sync";
 import AccountDeactivationCard from "./AccountDeactivationCard";
+import type { AuthenticatedUser } from "./LoginCard";
 
 interface AdminPortalProps {
   initialSection?: AdminNavSection;
+  initialUser?: AuthenticatedUser | null;
   onSignOut: () => void;
 }
 
@@ -217,6 +219,7 @@ function MaintenanceStaffCard({
 
 export default function AdminPortal({
   initialSection = "dashboard",
+  initialUser,
   onSignOut,
 }: AdminPortalProps) {
   const [activeSection, setActiveSection] =
@@ -242,6 +245,19 @@ export default function AdminPortal({
     phone: string;
     avatarUrl?: string;
   }>(() => {
+    const computeInitials = (fullName: string) =>
+      fullName
+        .trim()
+        .split(/[\s.@_-]+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0]?.toUpperCase())
+        .join("") || "AD";
+
+    const activeName = initialUser?.fullName?.trim() || "Maria Lopez";
+    const activeEmail = initialUser?.email?.trim() || "maria.lopez@jdjs.edu";
+    const activeRole = initialUser?.roleTitle?.trim() || "Administrator";
+
     const fallback: {
       name: string;
       initials: string;
@@ -252,19 +268,35 @@ export default function AdminPortal({
       phone: string;
       avatarUrl?: string;
     } = {
-      name: "Maria Lopez",
-      initials: "ML",
-      role: "Administrator",
-      systemTitle: "System Administrator",
-      email: "maria.lopez@jdjs.edu",
+      name: activeName,
+      initials: computeInitials(activeName),
+      role: activeRole,
+      systemTitle: activeRole,
+      email: activeEmail,
       department: "Campus Facilities & Operations Administration",
       phone: "+63 (02) 8555-0194",
     };
     if (typeof window !== "undefined") {
       try {
         const saved = localStorage.getItem(ADMIN_STORAGE_KEYS.PROFILE);
-        if (saved)
-          return { ...fallback, ...(JSON.parse(saved) as Partial<typeof fallback>) };
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<typeof fallback>;
+          if (
+            !initialUser?.email ||
+            parsed.email?.trim().toLowerCase() ===
+              initialUser.email.trim().toLowerCase()
+          ) {
+            return {
+              ...fallback,
+              ...parsed,
+              name: initialUser?.fullName?.trim() || parsed.name || fallback.name,
+              initials: computeInitials(
+                initialUser?.fullName?.trim() || parsed.name || fallback.name
+              ),
+              email: initialUser?.email?.trim() || parsed.email || fallback.email,
+            };
+          }
+        }
       } catch {
         // Ignore storage error
       }
