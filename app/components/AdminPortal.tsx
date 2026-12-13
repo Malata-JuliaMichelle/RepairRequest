@@ -352,10 +352,15 @@ export default function AdminPortal({
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            const hasLegacySeed =
-              parsed.some((l: { name?: string }) => l?.name === "Main Building") &&
-              !parsed.some((l: { name?: string }) => l?.name === "AVR");
-            return hasLegacySeed ? INITIAL_LOCATIONS : parsed;
+            const existingNames = new Set(
+              parsed.map((s: { name?: string }) =>
+                (s?.name || "").trim().toLowerCase()
+              )
+            );
+            const missingDefaults = INITIAL_STAFF.filter(
+              (s) => !existingNames.has(s.name.trim().toLowerCase())
+            );
+            return [...missingDefaults, ...parsed];
           }
         }
       } catch {

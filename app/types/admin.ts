@@ -336,6 +336,18 @@ export const STAFF_SPECIALTIES = [
 ];
 
 export const INITIAL_STAFF: MaintenanceStaffMember[] = [
+  {
+    id: "STF-000",
+    initials: "JD",
+    name: "Juan Dela Cruz",
+    department: "Facilities & Engineering",
+    specialty: "General Maintenance",
+    email: "juan.delacruz@jdjs.edu",
+    status: "Available",
+    activeAssignments: 0,
+    completedRepairs: 24,
+    accountStatus: "Active",
+  },
   // 1. HVAC & Climate (3 staff)
   {
     id: "STF-001",
