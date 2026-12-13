@@ -27,6 +27,7 @@ interface RepairPortalProps {
     fullName?: string;
     email: string;
     roleTitle?: string;
+    isNewSignup?: boolean;
   };
   onSignOut: () => void;
 }
@@ -155,7 +156,8 @@ export default function RepairPortal({
         const saved = localStorage.getItem(STORAGE_KEYS.REPORTS);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
+          if (Array.isArray(parsed)) {
+            if (parsed.length === 0) return [];
             const hasLegacySeed = parsed.some(
               (r: { location?: string }) =>
                 r?.location === "Room 301, Building A" ||
@@ -168,7 +170,7 @@ export default function RepairPortal({
         // Ignore storage errors
       }
     }
-    return INITIAL_REPORTS;
+    return initialUser?.isNewSignup ? [] : INITIAL_REPORTS;
   });
 
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
@@ -183,7 +185,7 @@ export default function RepairPortal({
         // Ignore storage errors
       }
     }
-    return INITIAL_NOTIFICATIONS;
+    return initialUser?.isNewSignup ? [] : INITIAL_NOTIFICATIONS;
   });
 
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
@@ -338,9 +340,7 @@ export default function RepairPortal({
 
       const userEmail = profile.email.trim().toLowerCase();
       const relevant = shared.reports.filter(
-        (r) =>
-          r.reporterEmail.toLowerCase() === userEmail ||
-          r.id.startsWith("REP-")
+        (r) => r.reporterEmail.toLowerCase() === userEmail
       );
       if (relevant.length > 0) {
         setReports((prev) => {
@@ -483,17 +483,6 @@ export default function RepairPortal({
       reportAttachment,
       submitCycle,
     ]
-  );
-
-  // Deterministic idempotency key for profile save
-  const currentProfileIdempotencyKey = useMemo(
-    () =>
-      createIdempotencyKey(
-        "save-profile",
-        `${profileDraft.fullName}|${profileDraft.email}|${profileDraft.universityId}|${profileDraft.department}|${profileDraft.emailAlerts}|${profileDraft.smsAlerts}|${profileDraft.weeklyDigest}`,
-        profileCycle
-      ),
-    [profileDraft, profileCycle]
   );
 
   // Markdown formatting helper for Description textarea
@@ -706,18 +695,39 @@ export default function RepairPortal({
   // Idempotent Profile Save handler
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const key = currentProfileIdempotencyKey;
-
-    if (inFlightKeysRef.current.has(key)) return;
-
-    if (processedKeysRef.current.has(key)) {
+    const trimmedName = profileDraft.fullName.trim();
+    const trimmedEmail = profileDraft.email.trim();
+    if (!trimmedName || !trimmedEmail) {
       showToast(
-        "Profile Already Up to Date",
-        `Idempotent replay (${key}) — no duplicate write needed.`,
+        "Missing Information",
+        "Please enter both your full name and email address.",
         "info"
       );
       return;
     }
+
+    let cycle = profileCycle;
+    let key = createIdempotencyKey(
+      "update-profile",
+      `${trimmedName}|${trimmedEmail}|${profileDraft.universityId}`,
+      cycle
+    );
+    while (processedKeysRef.current.has(key)) {
+      cycle += 1;
+      key = createIdempotencyKey(
+        "update-profile",
+        `${trimmedName}|${trimmedEmail}|${profileDraft.universityId}`,
+        cycle
+      );
+    }
+
+    if (inFlightKeysRef.current.has(key)) return;
+
+    const updatedProfile: UserProfile = {
+      ...profileDraft,
+      fullName: trimmedName,
+      email: trimmedEmail,
+    };
 
     inFlightKeysRef.current.add(key);
     setIsSavingProfile(true);
@@ -731,19 +741,51 @@ export default function RepairPortal({
         },
         body: JSON.stringify({
           action: "update-profile",
-          fullName: profileDraft.fullName,
-          email: profileDraft.email,
-          universityId: profileDraft.universityId,
+          fullName: trimmedName,
+          email: trimmedEmail,
+          universityId: updatedProfile.universityId,
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({ ok: false }));
       if (response.ok && data.ok) {
         recordProcessedKey(key);
-        setProfile(profileDraft);
-        setProfileCycle((c) => c + 1);
-        showToast("Profile Changes Saved", `Idempotency-Key: ${key}`);
+        setProfile(updatedProfile);
+        setProfileDraft(updatedProfile);
+        setReportReporterName(trimmedName);
+        setReportReporterEmail(trimmedEmail);
+        setProfileCycle(cycle + 1);
+        try {
+          const rawSession = localStorage.getItem("jdjs_srs_auth_session_v1");
+          if (rawSession) {
+            const parsed = JSON.parse(rawSession);
+            localStorage.setItem(
+              "jdjs_srs_auth_session_v1",
+              JSON.stringify({
+                ...parsed,
+                fullName: trimmedName,
+                email: trimmedEmail,
+              })
+            );
+          }
+        } catch {
+          // Ignore storage errors
+        }
+        showToast("Profile Changes Saved", `Updated display name to ${trimmedName}`);
+      } else {
+        showToast(
+          "Could Not Save Profile",
+          (typeof data?.error === "string" && data.error) ||
+            "Please check your connection and try again.",
+          "info"
+        );
       }
+    } catch {
+      showToast(
+        "Network Error",
+        "Unable to reach the server to save profile changes.",
+        "info"
+      );
     } finally {
       inFlightKeysRef.current.delete(key);
       setIsSavingProfile(false);
@@ -1709,7 +1751,17 @@ export default function RepairPortal({
                 </div>
 
                 <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
-                  {reports.slice(0, 5).map((report) => {
+                  {reports.length === 0 ? (
+                    <div className="px-6 py-10 text-center">
+                      <p className="text-sm font-semibold text-slate-600">
+                        No repair reports submitted yet.
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        Use Submit Report or pick a campus location above to create your first request.
+                      </p>
+                    </div>
+                  ) : (
+                    reports.slice(0, 5).map((report) => {
                     const previewUrl = getAttachmentPreviewUrl(
                       report.attachment,
                       report.attachmentUrl
@@ -1793,7 +1845,8 @@ export default function RepairPortal({
                         </div>
                       </div>
                     );
-                  })}
+                  })
+                  )}
                 </div>
               </div>
             </div>

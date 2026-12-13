@@ -1044,25 +1044,35 @@ export async function POST(request: Request) {
           .maybeSingle();
 
         if (existing) {
-          const { error } = await supabase
-            .from("users")
-            .update({
-              name: fullName || undefined,
-              university_id: universityId || undefined,
-            })
-            .eq("id", existing.id);
-          if (error) throw error;
+          const userUpdates: Record<string, unknown> = {};
+          if (fullName) userUpdates.name = fullName;
+          if (universityId) userUpdates.university_id = universityId;
+          if (Object.keys(userUpdates).length > 0) {
+            const { error } = await supabase
+              .from("users")
+              .update(userUpdates)
+              .eq("id", existing.id);
+            if (error) throw error;
+          }
         } else {
           const newId = `USR-${Date.now().toString(36).toUpperCase().slice(-8)}`;
-          const { error } = await supabase.from("users").insert({
+          const computedInitials =
+            (fullName || email)
+              .split(/[\s.@_-]+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0]?.toUpperCase())
+              .join("") || "U";
+          const insertUser: Record<string, unknown> = {
             id: newId,
             name: fullName || email,
-            initials: "U",
+            initials: computedInitials,
             email: email.toLowerCase(),
-            university_id: universityId || null,
             role: "student",
             account_status: "Active",
-          });
+          };
+          if (universityId) insertUser.university_id = universityId;
+          const { error } = await supabase.from("users").insert(insertUser);
           if (error) throw error;
         }
 

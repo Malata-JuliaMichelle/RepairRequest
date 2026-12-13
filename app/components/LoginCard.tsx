@@ -11,6 +11,7 @@ export interface AuthenticatedUser {
   roleTitle: string;
   portalRole?: "student" | "admin" | "crew";
   authSource?: "jdjs" | "local";
+  isNewSignup?: boolean;
   idempotencyKey: string;
 }
 
@@ -251,6 +252,8 @@ export default function LoginCard({ onLoginSuccess }: LoginCardProps) {
         const trimmedName = combinedFullName;
         const trimmedDob = dateOfBirth.trim();
         try {
+          localStorage.setItem("jdjs_srs_reports_v1", "[]");
+          localStorage.setItem("jdjs_srs_notifications_v1", "[]");
           localStorage.setItem(
             "jdjs_srs_profile_v1",
             JSON.stringify({
@@ -271,6 +274,7 @@ export default function LoginCard({ onLoginSuccess }: LoginCardProps) {
           fullName: trimmedName,
           roleTitle: "JDJS UNIVERSITY USER",
           portalRole: "student",
+          isNewSignup: true,
           idempotencyKey: keyToUse,
         });
       } else if (mode === "forgot-password") {
