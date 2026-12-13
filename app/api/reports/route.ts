@@ -168,6 +168,46 @@ async function ensureReporterUser(
   return newId;
 }
 
+async function ensureStaffUser(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  staffName: string
+): Promise<string> {
+  const trimmedName = staffName.trim();
+  const { data: existing } = await supabase
+    .from("users")
+    .select("id")
+    .ilike("name", trimmedName)
+    .maybeSingle();
+
+  if (existing?.id) {
+    return existing.id as string;
+  }
+
+  const initials =
+    trimmedName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join("") || "ST";
+  const slug = trimmedName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.|\.$/g, "");
+  const newId = `STF-${Date.now().toString(36).toUpperCase().slice(-8)}`;
+
+  const { error } = await supabase.from("users").insert({
+    id: newId,
+    name: trimmedName,
+    initials,
+    email: `${slug || "staff"}@jdjs.edu`,
+    role: "staff",
+    account_status: "Active",
+  });
+  if (error) throw error;
+  return newId;
+}
+
 export async function GET() {
   const supabase = getSupabaseAdmin();
 
@@ -904,13 +944,37 @@ export async function POST(request: Request) {
         }
 
         if (body.assignedStaffName && body.assignedStaffName !== "Unassigned") {
-          const { data: staffUser } = await supabase
-            .from("users")
-            .select("id")
-            .ilike("name", body.assignedStaffName.trim())
+          const staffId = await ensureStaffUser(
+            supabase,
+            body.assignedStaffName
+          );
+
+          const { data: activeAssignment } = await supabase
+            .from("report_assignments")
+            .select("id, staff_id")
+            .eq("report_id", reportId)
+            .eq("cancelled", false)
             .maybeSingle();
 
-          if (staffUser?.id) {
+          if (activeAssignment && activeAssignment.staff_id === staffId) {
+            const assignUpdates: Record<string, unknown> = {};
+            if (body.assignedAdminName) {
+              assignUpdates.assigned_by_name = body.assignedAdminName;
+            }
+            if (body.targetCompletionDate !== undefined) {
+              assignUpdates.expected_completion_date =
+                body.targetCompletionDate || null;
+            }
+            if (body.acceptedByStaff !== undefined) {
+              assignUpdates.accepted_by_staff = Boolean(body.acceptedByStaff);
+            }
+            if (Object.keys(assignUpdates).length > 0) {
+              await supabase
+                .from("report_assignments")
+                .update(assignUpdates)
+                .eq("id", activeAssignment.id);
+            }
+          } else {
             await supabase
               .from("report_assignments")
               .update({
@@ -922,7 +986,7 @@ export async function POST(request: Request) {
 
             await supabase.from("report_assignments").insert({
               report_id: reportId,
-              staff_id: staffUser.id as string,
+              staff_id: staffId,
               assigned_by_name: body.assignedAdminName || "Maria Lopez",
               expected_completion_date: body.targetCompletionDate || null,
               accepted_by_staff: Boolean(body.acceptedByStaff),
@@ -930,7 +994,7 @@ export async function POST(request: Request) {
             });
 
             await supabase.from("notifications").insert({
-              user_id: staffUser.id as string,
+              user_id: staffId,
               report_id: reportId,
               title: `Task Assigned: ${body.title || existingReport?.title || reportId}`,
               message: `Assigned to ${body.assignedStaffName} (${body.location || "Campus"}).`,

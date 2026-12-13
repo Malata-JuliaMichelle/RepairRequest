@@ -331,8 +331,10 @@ export default function CrewPortal({
     () =>
       requests.filter(
         (r) =>
-          r.assignedTo === profile.name ||
-          r.assignedToId === profile.universityId
+          r.assignedTo.trim().toLowerCase() ===
+            profile.name.trim().toLowerCase() ||
+          (Boolean(profile.universityId) &&
+            r.assignedToId === profile.universityId)
       ),
     [requests, profile.name, profile.universityId]
   );
@@ -441,10 +443,31 @@ export default function CrewPortal({
     };
 
     loadShared();
+    const intervalId = window.setInterval(loadShared, 10_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadShared();
+      }
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === CREW_STORAGE_KEYS.REQUESTS && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setRequests(parsed);
+        } catch {
+          // Ignore storage parse errors
+        }
+      }
+    };
     window.addEventListener("focus", loadShared);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("storage", handleStorage);
     return () => {
       active = false;
+      window.clearInterval(intervalId);
       window.removeEventListener("focus", loadShared);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("storage", handleStorage);
     };
   }, [isHydrated]);
 

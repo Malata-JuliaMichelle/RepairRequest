@@ -1623,7 +1623,7 @@ export default function RepairPortal({
                       STUDENT PORTAL · JDJS UNIVERSITY
                     </p>
                     <h2 className="text-2xl font-bold text-white tracking-tight">
-                      Welcome back, {profile.fullName}
+                      Welcome, {profile.fullName}
                     </h2>
                     <p className="text-sm text-[#cbd8ea] max-w-xl">
                       Spot something broken on campus? Send a quick report and follow its progress here.
