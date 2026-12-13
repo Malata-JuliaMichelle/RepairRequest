@@ -18,6 +18,8 @@ import {
 import CustomDropdown from "./CustomDropdown";
 import { MarkdownRenderer, stripMarkdownSummary } from "./MarkdownRenderer";
 import AccountDeactivationCard from "./AccountDeactivationCard";
+import AvatarCropModal from "./AvatarCropModal";
+import { fetchSharedPortalData } from "@/lib/reports/sync";
 
 interface RepairPortalProps {
   initialSection?: NavSection;
@@ -56,15 +58,6 @@ const CATEGORIES = [
 ];
 
 const PRIORITIES: ReportPriority[] = ["Low", "Medium", "High", "Urgent"];
-
-const DEPARTMENTS = [
-  "College of Computing & Information Sciences",
-  "College of Engineering & Architecture",
-  "College of Arts & Sciences",
-  "University Library & Learning Commons",
-  "Campus Facilities & Operations",
-  "Student Affairs & Residence Halls",
-];
 
 function StatusPill({ status }: { status: ReportStatus }) {
   const styles: Record<
@@ -150,7 +143,9 @@ export default function RepairPortal({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
   const userDropdownRef = useRef<HTMLDivElement>(null);
+  const notifPopoverRef = useRef<HTMLDivElement>(null);
   const mainScrollRef = useRef<HTMLElement>(null);
 
   // Core data state
@@ -160,7 +155,14 @@ export default function RepairPortal({
         const saved = localStorage.getItem(STORAGE_KEYS.REPORTS);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const hasLegacySeed = parsed.some(
+              (r: { location?: string }) =>
+                r?.location === "Room 301, Building A" ||
+                r?.location === "Library — 2nd Floor"
+            );
+            return hasLegacySeed ? INITIAL_REPORTS : parsed;
+          }
         }
       } catch {
         // Ignore storage errors
@@ -226,6 +228,15 @@ export default function RepairPortal({
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [forgotPasswordMode, setForgotPasswordMode] = useState(false);
+  const [resetOtpCode, setResetOtpCode] = useState("");
+  const [isSendingResetCode, setIsSendingResetCode] = useState(false);
+
+  // Avatar Crop Modal state
+  const [pendingAvatarCrop, setPendingAvatarCrop] = useState<{
+    src: string;
+    fileName: string;
+  } | null>(null);
 
   // Submit Report form state
   const [reportReporterName, setReportReporterName] = useState(
@@ -317,6 +328,72 @@ export default function RepairPortal({
       // Ignore storage write errors
     }
   }, [profile]);
+
+  // Sync live reports & notifications from Supabase on mount and window focus
+  useEffect(() => {
+    let active = true;
+    const loadShared = async () => {
+      const shared = await fetchSharedPortalData();
+      if (!active || !shared) return;
+
+      const userEmail = profile.email.trim().toLowerCase();
+      const relevant = shared.reports.filter(
+        (r) =>
+          r.reporterEmail.toLowerCase() === userEmail ||
+          r.id.startsWith("REP-")
+      );
+      if (relevant.length > 0) {
+        setReports((prev) => {
+          const prevById = new Map(prev.map((p) => [p.id, p]));
+          const mapped: ReportItem[] = relevant.map((r) => {
+            const existing = prevById.get(r.id);
+            return {
+              id: r.id,
+              title: r.title,
+              location: r.location,
+              submittedAt: r.submittedDateIso || r.submittedAt,
+              description: r.descriptionMarkdown,
+              attachment: r.attachment ?? existing?.attachment,
+              attachmentUrl: existing?.attachmentUrl ?? r.attachmentUrl,
+              status: r.status,
+              priority: r.priority,
+              category: r.category,
+              rejectionReason: r.rejectionReason,
+              reporterName: r.reporter,
+              reporterEmail: r.reporterEmail,
+            };
+          });
+          const seen = new Set(mapped.map((m) => m.id));
+          const localOnly = prev.filter((p) => !seen.has(p.id));
+          return [...mapped, ...localOnly];
+        });
+      }
+
+      const myNotifs = shared.notifications.filter(
+        (n) => !n.recipientEmail || n.recipientEmail === userEmail
+      );
+      if (myNotifs.length > 0) {
+        setNotifications((prev) => {
+          const readById = new Map(prev.map((p) => [p.id, p.read]));
+          return myNotifs.map((n) => ({
+            id: n.id,
+            reportId: n.reportId,
+            title: n.title,
+            message: n.message,
+            date: n.date || n.timestamp,
+            read: readById.get(n.id) ?? n.read,
+          }));
+        });
+      }
+    };
+
+    loadShared();
+    window.addEventListener("focus", loadShared);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", loadShared);
+    };
+  }, [profile.email]);
 
   const recordProcessedKey = (key: string) => {
     processedKeysRef.current.add(key);
@@ -739,6 +816,107 @@ export default function RepairPortal({
     }
   };
 
+  const handleSendProfileResetCode = async () => {
+    setPasswordError(null);
+    setPasswordSuccess(null);
+    setIsSendingResetCode(true);
+
+    try {
+      const response = await fetch("/api/auth", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": createIdempotencyKey(
+            "forgot-password",
+            profile.email,
+            passwordCycle + 1
+          ),
+        },
+        body: JSON.stringify({
+          action: "forgot-password",
+          email: profile.email,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        setPasswordError(
+          data.error || "Unable to send verification code to your email."
+        );
+        return;
+      }
+      setForgotPasswordMode(true);
+      setResetOtpCode("");
+      setPasswordSuccess(
+        data.message ||
+          `We sent a 6-digit verification code to ${profile.email}.`
+      );
+      showToast("Verification Code Sent", `Check ${profile.email}`);
+    } catch {
+      setPasswordError("Network error while sending verification code.");
+    } finally {
+      setIsSendingResetCode(false);
+    }
+  };
+
+  const handleForgotPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (!/^\d{6}$/.test(resetOtpCode.trim())) {
+      setPasswordError(
+        "Please enter the 6-digit verification code sent to your email."
+      );
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError("New password must be at least 6 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError("New password and confirmation do not match.");
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      const response = await fetch("/api/auth", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": createIdempotencyKey(
+            "reset-password",
+            profile.email,
+            passwordCycle + 1
+          ),
+        },
+        body: JSON.stringify({
+          action: "reset-password",
+          email: profile.email,
+          newPassword,
+          verificationCode: resetOtpCode.trim(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        setPasswordError(data.error || "Unable to reset password.");
+        return;
+      }
+      setPasswordCycle((c) => c + 1);
+      setForgotPasswordMode(false);
+      setResetOtpCode("");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordSuccess("Your password has been reset successfully.");
+      showToast("Password Reset Successfully");
+    } catch {
+      setPasswordError("Network error while resetting password.");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
   // Filtered and sorted reports for "My Reports"
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -851,6 +1029,13 @@ export default function RepairPortal({
               sidebarCollapsed ? "px-3.5 lg:px-2.5" : "px-3.5"
             }`}
           >
+            {/* MAIN MENU */}
+            <div className={`px-3 pt-1 pb-1.5 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+              <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-[#8ea4c2]">
+                MAIN MENU
+              </p>
+            </div>
+
             {/* Dashboard */}
             <button
               type="button"
@@ -963,6 +1148,13 @@ export default function RepairPortal({
               </span>
             </button>
 
+            {/* ACCOUNT */}
+            <div className={`px-3 pt-3 pb-1 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
+              <p className="text-[10px] font-bold tracking-[0.16em] uppercase text-[#8ea4c2]">
+                ACCOUNT
+              </p>
+            </div>
+
             {/* Profile */}
             <button
               type="button"
@@ -996,21 +1188,43 @@ export default function RepairPortal({
           </nav>
         </div>
 
-        {/* Sidebar Bottom Academic Year Footer */}
+        {/* Sidebar Bottom Log Out Footer */}
         <div
-          className={`border-t border-white/10 px-5 py-4 text-[11.5px] leading-relaxed text-[#a8bedb] select-none ${
-            sidebarCollapsed ? "lg:hidden" : ""
+          className={`border-t border-white/10 px-4 py-4 ${
+            sidebarCollapsed ? "lg:px-2.5" : ""
           }`}
         >
-          <p className="font-medium">School Repair System</p>
-          <p>Academic Year 2026–2027</p>
+          <button
+            type="button"
+            onClick={onSignOut}
+            title="Log Out"
+            className={`w-full flex items-center gap-3 px-2 py-2 rounded-lg text-[13.5px] font-medium text-[#c8d8e6] hover:bg-white/8 hover:text-white transition-colors cursor-pointer ${
+              sidebarCollapsed ? "lg:justify-center lg:px-0" : ""
+            }`}
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="w-4 h-4 shrink-0"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" x2="9" y1="12" y2="12" />
+            </svg>
+            <span className={sidebarCollapsed ? "lg:hidden" : ""}>Log Out</span>
+          </button>
         </div>
       </aside>
 
       {/* Right Main Column */}
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        {/* Top White Sticky Header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/80 bg-white px-5 sm:px-8 py-3.5">
+        {/* Top Frosted Glass Header */}
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-5 sm:px-8 py-3.5 shadow-[0_1px_8px_rgba(15,26,44,0.04)]">
           <div className="flex items-center gap-3">
             {/* Mobile Hamburger Button */}
             <button
@@ -1071,8 +1285,116 @@ export default function RepairPortal({
             </div>
           </div>
 
-          {/* Right User Profile Dropdown */}
+          {/* Right Notification Bell + User Profile Dropdown */}
           <div className="flex items-center gap-3">
+          <div ref={notifPopoverRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setNotifPopoverOpen((prev) => !prev);
+                setUserDropdownOpen(false);
+              }}
+              aria-label="Notifications"
+              aria-expanded={notifPopoverOpen}
+              className="relative inline-flex items-center justify-center rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 p-2.5 text-[#162338] shadow-2xs transition-colors cursor-pointer"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="#d4a843"
+                stroke="#d4a843"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-5 h-5"
+              >
+                <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" />
+              </svg>
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-[#162338] border border-white px-1 text-[10px] font-bold text-[#d4a843]">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {notifPopoverOpen && (
+              <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200/90 bg-white shadow-xl overflow-hidden z-50">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50/70">
+                  <span className="text-xs font-bold text-[#162338]">
+                    Notifications ({unreadCount} unread)
+                  </span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNotifications((prev) =>
+                          prev.map((n) => ({ ...n, read: true }))
+                        )
+                      }
+                      className="text-[11px] font-semibold text-[#162338] hover:underline cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                  {notifications.length === 0 ? (
+                    <p className="px-4 py-6 text-center text-xs text-slate-400">
+                      No notifications yet.
+                    </p>
+                  ) : (
+                    notifications.slice(0, 5).map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => {
+                          setNotifications((prev) =>
+                            prev.map((item) =>
+                              item.id === n.id ? { ...item, read: true } : item
+                            )
+                          );
+                          setNotifPopoverOpen(false);
+                          navigateToSection("notifications");
+                        }}
+                        className={`w-full text-left px-4 py-3 hover:bg-slate-50 cursor-pointer ${
+                          n.read ? "opacity-75" : "bg-[#f8fafc]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-[#162338] truncate">
+                            {n.title}
+                          </p>
+                          {!n.read && (
+                            <span className="h-2 w-2 rounded-full bg-[#d4a843] shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
+                          {n.message}
+                        </p>
+                        <p className="text-[10.5px] text-slate-400 mt-0.5">
+                          {n.reportId} · {n.date}
+                        </p>
+                      </button>
+                    ))
+                  )}
+                </div>
+                <div className="border-t border-slate-100 p-2.5 text-center bg-slate-50/40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotifPopoverOpen(false);
+                      navigateToSection("notifications");
+                    }}
+                    className="text-xs font-semibold text-[#162338] hover:underline cursor-pointer"
+                  >
+                    View all notifications →
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div ref={userDropdownRef} className="relative">
             <button
               type="button"
@@ -1235,17 +1557,17 @@ export default function RepairPortal({
           </div>
         </header>
 
-        {/* Scrollable Main Content Viewport with 50% Opacity Campus Background */}
+        {/* Scrollable Main Content Viewport with Campus Photo & White Blur Overlay */}
         <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden bg-[#f4f7fb]">
           <Image
             src="/campus-bg.jpg"
             alt="JDJS University Campus Background"
             fill
             sizes="100vw"
-            className="object-cover object-center opacity-50 pointer-events-none select-none"
+            className="object-cover object-center opacity-95 pointer-events-none select-none"
           />
           <div
-            className="absolute inset-0 bg-[#f4f7fb]/60 pointer-events-none"
+            className="absolute inset-0 bg-white/40 backdrop-blur-[1.5px] pointer-events-none"
             aria-hidden="true"
           />
           <main
@@ -1254,42 +1576,124 @@ export default function RepairPortal({
           >
           {/* ==================== 1. DASHBOARD VIEW ==================== */}
           {activeSection === "dashboard" && (
-            <div className="mx-auto max-w-5xl space-y-7">
-              {/* Campus Hero Banner Card */}
-              <div className="relative rounded-[18px] overflow-hidden shadow-md border border-slate-200/40 min-h-[210px] flex flex-col justify-between p-6 sm:p-8">
-                <Image
-                  src="/campus-bg.jpg"
-                  alt="JDJS University Campus"
-                  fill
-                  sizes="(max-width: 1200px) 100vw, 1024px"
-                  className="object-cover object-center"
-                />
-                <div
-                  className="absolute inset-0 bg-gradient-to-r from-[#162338]/95 via-[#162338]/80 to-[#162338]/50"
-                  aria-hidden="true"
-                />
+            <div className="mx-auto max-w-5xl space-y-5">
+              {/* Student-First Welcome & Status Summary Card */}
+              <div className="rounded-2xl border border-[#162338]/12 bg-gradient-to-br from-[#162338] via-[#1b2b45] to-[#223656] p-6 sm:p-7 text-white shadow-[0_6px_20px_rgba(15,26,44,0.12)]">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-[#d4a843]">
+                      STUDENT PORTAL · JDJS UNIVERSITY
+                    </p>
+                    <h2 className="text-2xl font-bold text-white tracking-tight">
+                      Welcome back, {profile.fullName}
+                    </h2>
+                    <p className="text-sm text-[#cbd8ea] max-w-xl">
+                      Spot something broken on campus? Send a quick report and follow its progress here.
+                    </p>
+                  </div>
 
-                <div className="relative z-10 max-w-xl space-y-2.5">
-                  <span className="inline-block text-[10.5px] font-bold tracking-[0.2em] uppercase text-[#d4a843]">
-                    JDJS UNIVERSITY FACILITIES
-                  </span>
-                  <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                    Student Repair Dashboard
-                  </h2>
-                  <p className="text-sm text-slate-200/90 leading-relaxed">
-                    Send the facilities team a clear report and track its
-                    progress from your dashboard.
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => navigateToSection("submit-report")}
+                      className="inline-flex items-center justify-center rounded-xl bg-[#d4a843] hover:bg-[#c89d3c] px-5 py-2.5 text-[13.5px] font-bold text-[#162338] shadow-sm transition-all cursor-pointer"
+                    >
+                      + Submit a Report
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateToSection("my-reports")}
+                      className="inline-flex items-center justify-center rounded-xl border border-white/20 bg-white/10 hover:bg-white/18 px-4 py-2.5 text-[13.5px] font-semibold text-white transition-all cursor-pointer"
+                    >
+                      My Reports
+                    </button>
+                  </div>
                 </div>
 
-                <div className="relative z-10 pt-5">
-                  <button
-                    type="button"
-                    onClick={() => navigateToSection("submit-report")}
-                    className="inline-flex items-center justify-center rounded-xl bg-[#d4a843] hover:bg-[#c59934] active:scale-[0.99] px-5 py-3 text-[13.5px] font-bold text-[#162338] shadow-md transition-all cursor-pointer"
-                  >
-                    Submit a Report
-                  </button>
+                {/* Inline Clickable Status Pills */}
+                <div className="mt-5 pt-4 border-t border-white/12 flex flex-wrap items-center gap-2">
+                  {[
+                    {
+                      label: "All Reports",
+                      count: reports.length,
+                      status: "All Statuses",
+                      dot: "bg-[#d4a843]",
+                    },
+                    {
+                      label: "Pending",
+                      count: reports.filter((r) => r.status === "Pending").length,
+                      status: "Pending",
+                      dot: "bg-amber-400",
+                    },
+                    {
+                      label: "In Progress",
+                      count: reports.filter(
+                        (r) =>
+                          r.status === "In Progress" ||
+                          r.status === "Assigned" ||
+                          r.status === "Approved"
+                      ).length,
+                      status: "In Progress",
+                      dot: "bg-sky-400",
+                    },
+                    {
+                      label: "Completed",
+                      count: reports.filter((r) => r.status === "Completed")
+                        .length,
+                      status: "Completed",
+                      dot: "bg-emerald-400",
+                    },
+                  ].map((pill) => (
+                    <button
+                      key={pill.label}
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter(pill.status);
+                        navigateToSection("my-reports");
+                      }}
+                      className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 hover:bg-white/20 px-3.5 py-1.5 text-xs font-medium text-white transition-colors cursor-pointer"
+                    >
+                      <span className={`h-2 w-2 rounded-full ${pill.dot}`} />
+                      <span>{pill.label}</span>
+                      <span className="font-bold text-[#d4a843]">
+                        {pill.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Quick-Start Report by Campus Location */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white/95 px-5 py-4 shadow-[0_2px_10px_rgba(15,26,44,0.04)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="shrink-0">
+                  <p className="text-xs font-bold text-[#162338]">
+                    Quick Report by Location
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Pick a campus area to start a report right away
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    "AVR",
+                    "Field",
+                    "Function Hall",
+                    "Dining Hall",
+                    "Dance Room",
+                    "Campus Gymnasium",
+                  ].map((loc) => (
+                    <button
+                      key={loc}
+                      type="button"
+                      onClick={() => {
+                        setReportLocation(loc);
+                        navigateToSection("submit-report");
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50/80 hover:border-[#d4a843] hover:bg-[#d4a843]/12 px-3 py-1.5 text-xs font-semibold text-[#162338] transition-colors cursor-pointer"
+                    >
+                      {loc}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -2147,19 +2551,10 @@ export default function RepairPortal({
                       const reader = new FileReader();
                       reader.onload = () => {
                         if (typeof reader.result === "string") {
-                          const dataUrl = reader.result;
-                          setProfile((prev) => ({
-                            ...prev,
-                            avatarUrl: dataUrl,
-                          }));
-                          setProfileDraft((prev) => ({
-                            ...prev,
-                            avatarUrl: dataUrl,
-                          }));
-                          showToast(
-                            "Profile Picture Updated",
-                            `Uploaded ${file.name}`
-                          );
+                          setPendingAvatarCrop({
+                            src: reader.result,
+                            fileName: file.name,
+                          });
                         }
                       };
                       reader.readAsDataURL(file);
@@ -2232,7 +2627,7 @@ export default function RepairPortal({
                 {/* Right Column: Profile Details + Account Settings */}
                 <div className="lg:col-span-8 space-y-6">
                   {/* Card 1: Profile details */}
-                  <div className="rounded-[18px] border border-slate-200/80 bg-white p-6 sm:p-8 shadow-xs">
+                  <div className="rounded-[18px] border border-slate-200/80 bg-white p-6 shadow-xs">
                     <h3 className="text-[16px] font-bold text-[#162338]">
                       Profile details
                     </h3>
@@ -2242,7 +2637,7 @@ export default function RepairPortal({
 
                     <form
                       onSubmit={handleProfileSave}
-                      className="mt-6 space-y-5"
+                      className="mt-5 space-y-4"
                     >
                       <div>
                         <label
@@ -2286,27 +2681,6 @@ export default function RepairPortal({
                         />
                       </div>
 
-                      <div>
-                        <label
-                          htmlFor="profile-univ-id"
-                          className="block text-[11px] font-bold tracking-[0.08em] uppercase text-[#243b5a] mb-2"
-                        >
-                          UNIVERSITY ID / USERNAME
-                        </label>
-                        <input
-                          id="profile-univ-id"
-                          type="text"
-                          value={profileDraft.universityId}
-                          onChange={(e) =>
-                            setProfileDraft((prev) => ({
-                              ...prev,
-                              universityId: e.target.value,
-                            }))
-                          }
-                          className="w-full h-[46px] rounded-[10px] border border-slate-200 bg-white px-4 text-[14px] text-slate-800 focus:border-[#162338] focus:outline-none focus:ring-3 focus:ring-[#162338]/12"
-                        />
-                      </div>
-
                       <div className="pt-1">
                         <button
                           type="submit"
@@ -2322,16 +2696,19 @@ export default function RepairPortal({
                   {/* Card 2: Change password */}
                   <div
                     id="user-change-password-card"
-                    className="rounded-[18px] border border-slate-200/80 bg-white p-6 sm:p-8 shadow-xs"
+                    className="rounded-[18px] border border-slate-200/80 bg-white p-6 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <h3 className="text-[16px] font-bold text-[#162338]">
-                          Change password
+                          {forgotPasswordMode
+                            ? "Reset password via email"
+                            : "Change password"}
                         </h3>
                         <p className="mt-1 text-xs text-slate-400">
-                          Update your account password to keep your campus repair
-                          portal secure.
+                          {forgotPasswordMode
+                            ? `Enter the 6-digit code sent to ${profile.email} and choose a new password.`
+                            : "Update your account password to keep your campus repair portal secure."}
                         </p>
                       </div>
                       <button
@@ -2344,8 +2721,12 @@ export default function RepairPortal({
                     </div>
 
                     <form
-                      onSubmit={handlePasswordChange}
-                      className="mt-6 space-y-5"
+                      onSubmit={
+                        forgotPasswordMode
+                          ? handleForgotPasswordReset
+                          : handlePasswordChange
+                      }
+                      className="mt-5 space-y-4"
                     >
                       {passwordError && (
                         <div
@@ -2364,22 +2745,69 @@ export default function RepairPortal({
                         </div>
                       )}
 
-                      <div>
-                        <label
-                          htmlFor="user-current-password"
-                          className="block text-[11px] font-bold tracking-[0.08em] uppercase text-[#243b5a] mb-2"
-                        >
-                          CURRENT PASSWORD
-                        </label>
-                        <input
-                          id="user-current-password"
-                          type={showPasswords ? "text" : "password"}
-                          value={currentPassword}
-                          onChange={(e) => setCurrentPassword(e.target.value)}
-                          placeholder="Enter current password"
-                          className="w-full h-[46px] rounded-[10px] border border-slate-200 bg-white px-4 text-[14px] text-slate-800 placeholder:text-slate-400 focus:border-[#162338] focus:outline-none focus:ring-3 focus:ring-[#162338]/12"
-                        />
-                      </div>
+                      {forgotPasswordMode ? (
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <label
+                              htmlFor="user-reset-otp"
+                              className="block text-[11px] font-bold tracking-[0.08em] uppercase text-[#243b5a]"
+                            >
+                              6-DIGIT VERIFICATION CODE
+                            </label>
+                            <button
+                              type="button"
+                              disabled={isSendingResetCode}
+                              onClick={handleSendProfileResetCode}
+                              className="text-[11.5px] font-semibold text-[#284b7a] hover:text-[#162338] hover:underline cursor-pointer disabled:opacity-50"
+                            >
+                              {isSendingResetCode ? "Sending..." : "Resend code"}
+                            </button>
+                          </div>
+                          <input
+                            id="user-reset-otp"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={resetOtpCode}
+                            onChange={(e) =>
+                              setResetOtpCode(
+                                e.target.value.replace(/\D/g, "").slice(0, 6)
+                              )
+                            }
+                            placeholder="Enter 6-digit code"
+                            className="w-full h-[46px] rounded-[10px] border border-slate-200 bg-white px-4 text-center text-[18px] font-mono font-bold tracking-[0.3em] text-[#162338] placeholder:text-slate-400 placeholder:text-[14px] placeholder:tracking-normal placeholder:font-sans placeholder:font-normal focus:border-[#162338] focus:outline-none focus:ring-3 focus:ring-[#162338]/12"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <label
+                              htmlFor="user-current-password"
+                              className="block text-[11px] font-bold tracking-[0.08em] uppercase text-[#243b5a]"
+                            >
+                              CURRENT PASSWORD
+                            </label>
+                            <button
+                              type="button"
+                              disabled={isSendingResetCode}
+                              onClick={handleSendProfileResetCode}
+                              className="text-[11.5px] font-semibold text-[#284b7a] hover:text-[#162338] hover:underline cursor-pointer disabled:opacity-50"
+                            >
+                              {isSendingResetCode
+                                ? "Sending code..."
+                                : "Forgot password?"}
+                            </button>
+                          </div>
+                          <input
+                            id="user-current-password"
+                            type={showPasswords ? "text" : "password"}
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            placeholder="Enter current password"
+                            className="w-full h-[46px] rounded-[10px] border border-slate-200 bg-white px-4 text-[14px] text-slate-800 placeholder:text-slate-400 focus:border-[#162338] focus:outline-none focus:ring-3 focus:ring-[#162338]/12"
+                          />
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -2417,7 +2845,7 @@ export default function RepairPortal({
                         </div>
                       </div>
 
-                      <div className="pt-1">
+                      <div className="pt-1 flex flex-wrap items-center gap-3">
                         <button
                           type="submit"
                           disabled={isUpdatingPassword}
@@ -2425,48 +2853,42 @@ export default function RepairPortal({
                         >
                           {isUpdatingPassword
                             ? "Updating..."
+                            : forgotPasswordMode
+                            ? "Verify & Reset Password"
                             : "Update Password"}
                         </button>
+                        {forgotPasswordMode && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setForgotPasswordMode(false);
+                              setResetOtpCode("");
+                              setPasswordError(null);
+                              setPasswordSuccess(null);
+                            }}
+                            className="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 text-[13px] font-semibold text-slate-600 transition-colors cursor-pointer"
+                          >
+                            Back to Change Password
+                          </button>
+                        )}
                       </div>
                     </form>
                   </div>
 
-                  {/* Card 3: Account settings */}
-                  <div className="rounded-[18px] border border-slate-200/80 bg-white p-6 sm:p-8 shadow-xs space-y-5">
+                  {/* Card 3: Notification Preferences & Session */}
+                  <div className="rounded-[18px] border border-slate-200/80 bg-white p-6 shadow-xs space-y-5">
                     <div>
                       <h3 className="text-[16px] font-bold text-[#162338]">
-                        Account settings
+                        Notification Preferences
                       </h3>
                       <p className="mt-1 text-xs text-slate-400">
-                        Configure your campus department, notification
-                        preferences, and active session.
+                        Choose how you receive repair updates and manage your
+                        active session.
                       </p>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="profile-department-dropdown"
-                        className="block text-[11px] font-bold tracking-[0.08em] uppercase text-[#243b5a] mb-2"
-                      >
-                        PRIMARY CAMPUS DEPARTMENT
-                      </label>
-                      <CustomDropdown
-                        id="profile-department-dropdown"
-                        value={profileDraft.department}
-                        onChange={(val) => {
-                          setProfileDraft((prev) => ({
-                            ...prev,
-                            department: val,
-                          }));
-                          setProfile((prev) => ({ ...prev, department: val }));
-                          showToast("Department Updated", val);
-                        }}
-                        options={DEPARTMENTS}
-                      />
-                    </div>
-
-                    <div className="space-y-3 pt-1">
-                      <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 cursor-pointer">
+                    <div className="space-y-3">
+                      <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3 cursor-pointer hover:border-slate-200 transition-colors">
                         <div>
                           <p className="text-xs font-bold text-[#162338]">
                             Email status updates
@@ -2486,6 +2908,59 @@ export default function RepairPortal({
                               emailAlerts: checked,
                             }));
                             setProfile((p) => ({ ...p, emailAlerts: checked }));
+                          }}
+                          className="h-4 w-4 accent-[#162338] rounded cursor-pointer"
+                        />
+                      </label>
+
+                      <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3 cursor-pointer hover:border-slate-200 transition-colors">
+                        <div>
+                          <p className="text-xs font-bold text-[#162338]">
+                            Urgent &amp; assignment alerts
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Get notified immediately when maintenance staff is
+                            assigned to your report.
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={profileDraft.smsAlerts}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setProfileDraft((p) => ({
+                              ...p,
+                              smsAlerts: checked,
+                            }));
+                            setProfile((p) => ({ ...p, smsAlerts: checked }));
+                          }}
+                          className="h-4 w-4 accent-[#162338] rounded cursor-pointer"
+                        />
+                      </label>
+
+                      <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3 cursor-pointer hover:border-slate-200 transition-colors">
+                        <div>
+                          <p className="text-xs font-bold text-[#162338]">
+                            Weekly repair summary
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            Receive a weekly digest of your active and
+                            completed campus requests.
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={profileDraft.weeklyDigest}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setProfileDraft((p) => ({
+                              ...p,
+                              weeklyDigest: checked,
+                            }));
+                            setProfile((p) => ({
+                              ...p,
+                              weeklyDigest: checked,
+                            }));
                           }}
                           className="h-4 w-4 accent-[#162338] rounded cursor-pointer"
                         />
@@ -2833,6 +3308,28 @@ export default function RepairPortal({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ==================== AVATAR CROP MODAL ==================== */}
+      {pendingAvatarCrop && (
+        <AvatarCropModal
+          imageSrc={pendingAvatarCrop.src}
+          fileName={pendingAvatarCrop.fileName}
+          onCancel={() => setPendingAvatarCrop(null)}
+          onSave={(croppedPngDataUrl) => {
+            const fileName = pendingAvatarCrop.fileName;
+            setProfile((prev) => ({ ...prev, avatarUrl: croppedPngDataUrl }));
+            setProfileDraft((prev) => ({
+              ...prev,
+              avatarUrl: croppedPngDataUrl,
+            }));
+            setPendingAvatarCrop(null);
+            showToast(
+              "Profile Picture Updated",
+              `Cropped and saved ${fileName}`
+            );
+          }}
+        />
       )}
 
       {/* ==================== FLOATING TOAST NOTIFICATION ==================== */}

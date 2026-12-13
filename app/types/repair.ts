@@ -55,32 +55,12 @@ export interface UserProfile {
 
 export const CAMPUS_LOCATIONS: { group: string; items: string[] }[] = [
   {
-    group: "Academic Buildings",
-    items: [
-      "Room 301, Building A",
-      "Computer Lab 1, Building A",
-      "Lecture Hall 102, Building A",
-      "Science Lab 204, Building B",
-      "Engineering Workshop, Building C",
-    ],
+    group: "Audio-Visual, Events & Arts",
+    items: ["AVR", "Function Hall", "Dance Room"],
   },
   {
-    group: "Library & Study Spaces",
-    items: [
-      "Library — 2nd Floor",
-      "Library — Ground Floor Commons",
-      "Quiet Study Pod, 3rd Floor",
-    ],
-  },
-  {
-    group: "Student & Campus Facilities",
-    items: [
-      "Student Center — Main Cafeteria",
-      "University Auditorium",
-      "Gymnasium & Sports Complex",
-      "Administration Building — 1st Floor",
-      "Main Gate & Security Plaza",
-    ],
+    group: "Dining, Grounds & Athletics",
+    items: ["Dining Hall", "Field", "Campus Gymnasium"],
   },
 ];
 
@@ -88,11 +68,11 @@ export const INITIAL_REPORTS: ReportItem[] = [
   {
     id: "REP-2026-001",
     title: "Broken air conditioning unit",
-    location: "Room 301, Building A",
+    location: "AVR",
     submittedAt: "2026-09-20",
     description:
-      "The unit is running but is not cooling the classroom properly.\n\n- **Observed issue:** Warm air blowing from main vent\n- **Impact:** Affects morning and afternoon lectures in `Room 301`\n- **Safety notes:** Thermostat display flickers intermittently",
-    attachment: "ac-unit-room301.jpg",
+      "The unit is running but is not cooling the Main AVR Theater properly.\n\n- **Observed issue:** Warm air blowing from main vent\n- **Impact:** Affects morning and afternoon presentations in `AVR`\n- **Safety notes:** Thermostat display flickers intermittently",
+    attachment: "ac-unit-avr.jpg",
     status: "In Progress",
     priority: "High",
     category: "HVAC & Climate",
@@ -102,11 +82,11 @@ export const INITIAL_REPORTS: ReportItem[] = [
   {
     id: "REP-2026-002",
     title: "Leaking ceiling",
-    location: "Library — 2nd Floor",
+    location: "Function Hall",
     submittedAt: "2026-09-21",
     description:
-      "Water is entering near the east reading area after heavy rain.\n\n- **Location detail:** Above study tables `E-04` to `E-06`\n- **Action taken:** Temporary bucket placed by library staff\n- **Urgency:** Needs ceiling tile inspection before books or power strips are affected",
-    attachment: "library-ceiling-leak.jpg",
+      "Water is entering near the Mezzanine Balcony after heavy rain.\n\n- **Location detail:** Above seating section `E-04` to `E-06` in `Function Hall`\n- **Action taken:** Temporary bucket placed by events staff\n- **Urgency:** Needs ceiling tile inspection before sound equipment is affected",
+    attachment: "function-hall-ceiling-leak.jpg",
     status: "Pending",
     priority: "Urgent",
     category: "Plumbing & Structural",
@@ -116,11 +96,11 @@ export const INITIAL_REPORTS: ReportItem[] = [
   {
     id: "REP-2026-003",
     title: "Electrical outlets not working",
-    location: "Computer Lab 1, Building A",
+    location: "Dining Hall",
     submittedAt: "2026-09-22",
     description:
-      "Outlets at workstations 5 through 12 have no power.\n\n- **Checked:** Circuit breaker in hallway panel tripped twice\n- **Resolution:** Facilities electrician replaced faulty GFCI module and verified load balance",
-    attachment: "outlet-photo.jpg",
+      "Outlets along the east wall serving counter have no power.\n\n- **Checked:** Circuit breaker in kitchen panel tripped twice\n- **Resolution:** Facilities electrician replaced faulty GFCI module and verified load balance",
+    attachment: "dining-hall-outlet.jpg",
     status: "Completed",
     priority: "High",
     category: "Electrical",

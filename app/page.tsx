@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import LoginCard, { AuthenticatedUser } from "./components/LoginCard";
 import RepairPortal from "./components/RepairPortal";
@@ -28,6 +28,7 @@ export default function Home() {
   const [authenticatedUser, setAuthenticatedUser] =
     useState<AuthenticatedUser | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
+  const justLoggedInRef = useRef(false);
 
   useEffect(() => {
     Promise.resolve().then(() => {
@@ -37,6 +38,7 @@ export default function Home() {
   }, []);
 
   const handleLoginSuccess = (user: AuthenticatedUser) => {
+    justLoggedInRef.current = true;
     setAuthenticatedUser(user);
     try {
       localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user));
@@ -46,6 +48,7 @@ export default function Home() {
   };
 
   const handleSignOut = () => {
+    justLoggedInRef.current = false;
     setAuthenticatedUser(null);
     try {
       localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -53,7 +56,44 @@ export default function Home() {
     } catch {
       // Ignore storage errors
     }
+    fetch("/api/auth", { method: "DELETE" }).catch(() => {});
   };
+
+  useEffect(() => {
+    if (
+      !isHydrated ||
+      authenticatedUser?.portalRole !== "admin" ||
+      authenticatedUser?.authSource !== "jdjs"
+    ) {
+      return;
+    }
+
+    if (justLoggedInRef.current) {
+      justLoggedInRef.current = false;
+      return;
+    }
+
+    let cancelled = false;
+    fetch("/api/auth", { cache: "no-store" })
+      .then((res) => {
+        if (!cancelled && (res.status === 401 || res.status === 403)) {
+          setAuthenticatedUser(null);
+          try {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+            localStorage.removeItem("jdjs_srs_active_section_v1");
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHydrated, authenticatedUser?.portalRole, authenticatedUser?.authSource]);
 
   if (!isHydrated) {
     return (

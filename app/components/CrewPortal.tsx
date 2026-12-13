@@ -22,6 +22,10 @@ import CustomDropdown from "./CustomDropdown";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import AccountDeactivationCard from "./AccountDeactivationCard";
 import CrewCompletionModal from "./CrewCompletionModal";
+import {
+  fetchSharedPortalData,
+  syncReportToSupabase,
+} from "@/lib/reports/sync";
 
 interface CrewPortalProps {
   initialSection?: CrewNavSection;
@@ -122,7 +126,12 @@ export default function CrewPortal({
         if (savedReqs) {
           const parsed = JSON.parse(savedReqs);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            setRequests(parsed);
+            const hasLegacySeed = parsed.some(
+              (r: { building?: string }) =>
+                r?.building === "Main Building" ||
+                r?.building === "Science Building"
+            );
+            setRequests(hasLegacySeed ? INITIAL_CREW_REQUESTS : parsed);
           }
         }
         const savedNotifs = localStorage.getItem(
@@ -336,6 +345,108 @@ export default function CrewPortal({
         !req.cancelledAssignment
     );
 
+  // Sync assigned tasks & notifications from Supabase
+  useEffect(() => {
+    if (!isHydrated) return;
+    let active = true;
+    const loadShared = async () => {
+      const shared = await fetchSharedPortalData();
+      if (!active || !shared) return;
+
+      if (shared.reports.length > 0) {
+        setRequests((prev) => {
+          const prevById = new Map(prev.map((p) => [p.id, p]));
+          const mapped: CrewRepairRequest[] = shared.reports
+            .filter(
+              (r) =>
+                r.assignedStaff !== "Unassigned" || prevById.has(r.id)
+            )
+            .map((r) => {
+              const existing = prevById.get(r.id);
+              return {
+                id: r.id,
+                title: r.title,
+                building: r.building || existing?.building || "Campus Facility",
+                floor: r.floor || existing?.floor || "1st Floor",
+                roomNumber: r.roomNumber || existing?.roomNumber || "Main Area",
+                location: r.location,
+                specificLocationDetails:
+                  r.specificLocationDetails ?? existing?.specificLocationDetails,
+                submittedBy: r.reporter,
+                requesterEmail: r.reporterEmail,
+                dateSubmitted: r.submittedDateIso || existing?.dateSubmitted || "",
+                status: r.status,
+                assignedDate: r.assignedDate || existing?.assignedDate || "",
+                assignedDateIso:
+                  r.assignedDateIso || existing?.assignedDateIso || "",
+                expectedCompletionDate:
+                  r.targetCompletionDate ||
+                  existing?.expectedCompletionDate ||
+                  "",
+                assignedAdmin: r.assignedAdmin || existing?.assignedAdmin || "Maria Lopez",
+                assignedTo: r.assignedStaff,
+                assignedToId:
+                  r.assignedStaffId || existing?.assignedToId || "",
+                acceptedByStaff:
+                  r.acceptedByStaff ?? existing?.acceptedByStaff ?? false,
+                adminInstructions:
+                  r.adminInstructions ?? existing?.adminInstructions,
+                onHoldReason: r.onHoldReason ?? existing?.onHoldReason,
+                priority: r.priority,
+                category: r.category || existing?.category || "General Maintenance",
+                attachment: r.attachment ?? existing?.attachment,
+                attachmentUrl: existing?.attachmentUrl ?? r.attachmentUrl,
+                descriptionMarkdown: r.descriptionMarkdown,
+                technicianNotesMarkdown:
+                  r.technicianNotesMarkdown ??
+                  existing?.technicianNotesMarkdown ??
+                  "",
+                updatesTimeline:
+                  r.updatesTimeline.length > 0
+                    ? r.updatesTimeline
+                    : existing?.updatesTimeline ?? [],
+                completionReport: r.completionReport
+                  ? {
+                      ...r.completionReport,
+                      additionalRemarks:
+                        r.completionReport.additionalRemarks ?? "",
+                    }
+                  : existing?.completionReport,
+              };
+            });
+          const seen = new Set(mapped.map((m) => m.id));
+          const localOnly = prev.filter((p) => !seen.has(p.id));
+          return [...mapped, ...localOnly];
+        });
+      }
+
+      const staffNotifs = shared.notifications.filter(
+        (n) => !n.recipientRole || n.recipientRole === "staff"
+      );
+      if (staffNotifs.length > 0) {
+        setNotifications((prev) => {
+          const readById = new Map(prev.map((p) => [p.id, p.read]));
+          return staffNotifs.map((n) => ({
+            id: n.id,
+            requestId: n.reportId,
+            title: n.title,
+            message: n.message,
+            type: (n.type as CrewNotification["type"]) || "Assignment",
+            time: n.timestamp,
+            read: readById.get(n.id) ?? n.read,
+          }));
+        });
+      }
+    };
+
+    loadShared();
+    window.addEventListener("focus", loadShared);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", loadShared);
+    };
+  }, [isHydrated]);
+
   // Sync changes to Admin & Student portals via shared storage
   const syncCrossPortal = (
     req: CrewRepairRequest,
@@ -346,6 +457,46 @@ export default function CrewPortal({
     logCategory: "Status update" | "Completed",
     idempotencyKey: string
   ) => {
+    syncReportToSupabase({
+      reportId: req.id,
+      title: req.title,
+      location: req.location,
+      building: req.building,
+      floor: req.floor,
+      roomNumber: req.roomNumber,
+      description: req.descriptionMarkdown,
+      status: req.status,
+      priority: req.priority,
+      category: req.category,
+      reporterName: req.submittedBy,
+      reporterEmail: req.requesterEmail,
+      assignedStaffName: req.assignedTo,
+      assignedAdminName: req.assignedAdmin,
+      acceptedByStaff: req.acceptedByStaff,
+      targetCompletionDate: req.expectedCompletionDate,
+      onHoldReason: req.onHoldReason,
+      technicianNotesMarkdown: req.technicianNotesMarkdown,
+      updatedBy: profile.name,
+      timelineNote: adminNotifMessage,
+      activityTitle: logTitle,
+      activityCategory: logCategory,
+      activityDetails: adminNotifMessage,
+      completionReport: req.completionReport
+        ? {
+            workPerformed: req.completionReport.workPerformed,
+            completionDescription: req.completionReport.completionDescription,
+            completionDate: req.completionReport.completionDate,
+            additionalRemarks: req.completionReport.additionalRemarks,
+            materialsUsed: req.completionReport.materialsUsed,
+            equipmentUsed: req.completionReport.equipmentUsed,
+            submittedBy: req.completionReport.submittedBy,
+            reviewStatus: req.completionReport.reviewStatus,
+            rejectionReason: req.completionReport.rejectionReason,
+            reviewedBy: req.completionReport.reviewedBy,
+            afterPhotos: req.completionReport.afterPhotos,
+          }
+        : undefined,
+    });
     try {
       const adminRaw = localStorage.getItem("jdjs_admin_requests_v1");
       if (adminRaw) {
@@ -774,7 +925,17 @@ export default function CrewPortal({
   const buildingOptions = useMemo(
     () => [
       "All buildings",
-      ...Array.from(new Set(myRequests.map((r) => r.building))),
+      ...Array.from(
+        new Set([
+          "AVR",
+          "Field",
+          "Function Hall",
+          "Dining Hall",
+          "Dance Room",
+          "Campus Gymnasium",
+          ...myRequests.map((r) => r.building),
+        ])
+      ),
     ],
     [myRequests]
   );
@@ -908,10 +1069,19 @@ export default function CrewPortal({
         if (pDiff !== 0) return pDiff;
         return a.expectedCompletionDate.localeCompare(b.expectedCompletionDate);
       });
+    const mostRecentActive = myRequests
+      .filter((r) => r.status !== "Completed" && r.status !== "Rejected")
+      .sort((a, b) => {
+        const assignedDiff = b.assignedDateIso.localeCompare(a.assignedDateIso);
+        if (assignedDiff !== 0) return assignedDiff;
+        const submittedDiff = b.dateSubmitted.localeCompare(a.dateSubmitted);
+        if (submittedDiff !== 0) return submittedDiff;
+        return b.id.localeCompare(a.id);
+      });
     return {
       todayMs,
       activeQueue,
-      nextUpTask: activeQueue[0] ?? null,
+      nextUpTask: mostRecentActive[0] ?? null,
     };
   }, [myRequests]);
 
@@ -1291,10 +1461,10 @@ export default function CrewPortal({
             alt="JDJS University Campus Background"
             fill
             sizes="100vw"
-            className="object-cover object-center opacity-50 pointer-events-none select-none"
+            className="object-cover object-center opacity-95 pointer-events-none select-none"
           />
           <div
-            className="absolute inset-0 bg-white/75 backdrop-blur-[3px] pointer-events-none"
+            className="absolute inset-0 bg-white/40 backdrop-blur-[1.5px] pointer-events-none"
             aria-hidden="true"
           />
 
@@ -1315,8 +1485,8 @@ export default function CrewPortal({
                           <h1 className="mt-1 text-[24px] sm:text-[26px] font-bold tracking-tight text-[#162338]">
                             Dashboard
                           </h1>
-                          <p className="mt-0.5 text-xs text-slate-500 font-mono">
-                            Staff ID: {profile.universityId} · {profile.specialty}
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {profile.department} · {profile.specialty}
                           </p>
                         </div>
                         <button
@@ -1381,28 +1551,17 @@ export default function CrewPortal({
                               </button>
                             )}
                             {nextUpTask.status === "In Progress" && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setOnHoldModalRequest(nextUpTask);
-                                    setOnHoldReasonDraft("");
-                                    setOnHoldError(null);
-                                  }}
-                                  className="h-10 min-w-[108px] rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 text-xs font-semibold text-orange-700 cursor-pointer"
-                                >
-                                  Put on hold
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setCompletionModalRequest(nextUpTask)
-                                  }
-                                  className="h-10 min-w-[118px] rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 text-xs font-semibold text-white cursor-pointer"
-                                >
-                                  Mark complete
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOnHoldModalRequest(nextUpTask);
+                                  setOnHoldReasonDraft("");
+                                  setOnHoldError(null);
+                                }}
+                                className="h-10 min-w-[108px] rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 px-4 text-xs font-semibold text-orange-700 cursor-pointer"
+                              >
+                                Put on hold
+                              </button>
                             )}
                             <button
                               type="button"
@@ -1786,8 +1945,7 @@ export default function CrewPortal({
                     My Assigned Tasks
                   </h1>
                   <p className="mt-0.5 text-sm text-slate-600">
-                    Repair requests assigned exclusively to {profile.name} (
-                    {profile.universityId}).
+                    Repair requests assigned exclusively to {profile.name}.
                   </p>
                 </div>
 
@@ -2422,8 +2580,8 @@ export default function CrewPortal({
                     My Profile
                   </h1>
                   <p className="mt-0.5 text-sm text-slate-600">
-                    View your University ID and role details, or update your
-                    permitted personal information.
+                    View your role details, or update your permitted personal
+                    information.
                   </p>
                 </div>
 
@@ -2454,8 +2612,8 @@ export default function CrewPortal({
                           {profile.role} · {profile.department}
                         </p>
                         <div className="mt-1 flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-[#162338]">
-                            {profile.universityId}
+                          <span className="text-xs text-slate-500">
+                            {profile.email}
                           </span>
                           <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-emerald-700">
                             {profile.accountStatus}
@@ -2500,18 +2658,7 @@ export default function CrewPortal({
                   </div>
 
                   <form onSubmit={handleSaveProfile} className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-xs font-bold text-[#162338] mb-1">
-                          University ID (Read-Only)
-                        </label>
-                        <input
-                          type="text"
-                          disabled
-                          value={profile.universityId}
-                          className="w-full h-10 rounded-xl border border-slate-200 bg-slate-100 px-3.5 text-xs font-mono text-slate-600 cursor-not-allowed"
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-[#162338] mb-1">
                           Department &amp; Role (Read-Only)
@@ -3183,7 +3330,7 @@ export default function CrewPortal({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-bold text-[#162338]">
-              Put Task On Hold ({onHoldModalRequest.id})
+              Submit to Admin ({onHoldModalRequest.id})
             </h3>
             <p className="text-xs text-slate-500 mt-1">
               Provide a required reason (e.g., unavailable materials, equipment
@@ -3200,7 +3347,7 @@ export default function CrewPortal({
                 required
                 value={onHoldReasonDraft}
                 onChange={(e) => setOnHoldReasonDraft(e.target.value)}
-                placeholder="Reason for placing task on hold..."
+                placeholder="Reason or note for submitting to Admin..."
                 className="w-full rounded-xl border border-slate-200 p-3 text-xs"
               />
               <div className="flex justify-end gap-2">
@@ -3215,7 +3362,7 @@ export default function CrewPortal({
                   type="submit"
                   className="rounded-xl bg-orange-600 hover:bg-orange-700 px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                 >
-                  Confirm On Hold
+                  Submit to Admin
                 </button>
               </div>
             </form>

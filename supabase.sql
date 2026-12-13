@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS public.users (
   name              VARCHAR(120) NOT NULL,
   initials          VARCHAR(10)  NOT NULL,
   email             VARCHAR(190) NOT NULL UNIQUE,
+  date_of_birth     DATE,
   password_hash     VARCHAR(255),                              -- NULL until first password set
   role              VARCHAR(20)  NOT NULL CHECK (role IN ('student','staff','admin')),
   admin_role        VARCHAR(40)  CHECK (admin_role IN ('Super Admin','Operations Admin','Review Moderator')),
@@ -280,18 +281,18 @@ CREATE TRIGGER trg_reports_touch
 -- Seed data: campus locations matching INITIAL_LOCATIONS
 -- ------------------------------------------------------------
 INSERT INTO public.campus_locations (id, name, subtitle, status, floors, notes_markdown) VALUES
-('LOC-001', 'Main Building',    'Classrooms & Faculty Offices', 'Active',   '4 Floors (Rooms 101–415)',
- 'Primary academic building housing lecture rooms, administrative offices, and computer labs.'),
-('LOC-002', 'Science Building', 'Laboratories & Classrooms',     'Active',   '3 Floors (Labs A–F)',
- 'Specialized chemistry, physics, and biology laboratories.'),
-('LOC-003', 'Library',          'Reading Areas & Archives',      'Active',   '3 Floors & Study Commons',
- 'Quiet study zones, digital research terminals, and archive storage.'),
-('LOC-004', 'Gymnasium',        'Court & Equipment Rooms',       'Active',   'Main Arena & Locker Rooms',
- 'Indoor sports complex, bleachers, scoreboard electronics, and shower plumbing.'),
-('LOC-005', 'Cafeteria',        'Dining Hall & Kitchen',         'Active',   'Ground Floor & Terrace',
- 'Main student dining area, commercial kitchen refrigeration, and seating fixtures.'),
-('LOC-006', 'Old Annex',        'Rooms 1–12',                    'Disabled', '2 Floors (Under Renovation)',
- 'Temporarily closed for structural retrofitting during Academic Year 2026–2027.')
+('LOC-001', 'AVR',              'Audio-Visual Room & Media Center', 'Active', '3 Floors · 9 Rooms',
+ 'Audio-visual presentation hall, projector systems, acoustic paneling, and sound mixer booths.'),
+('LOC-002', 'Field',            'Campus Athletic Field & Grounds',  'Active', '3 Zones · 9 Areas',
+ 'Outdoor athletic field, track oval, floodlights, bleachers, and grounds drainage.'),
+('LOC-003', 'Function Hall',    'University Events & Conferences',  'Active', '3 Floors · 9 Rooms',
+ 'Multi-purpose university hall for assemblies, seminars, and formal campus events.'),
+('LOC-004', 'Dining Hall',      'Student & Faculty Dining',         'Active', '3 Floors · 9 Rooms',
+ 'Main campus dining hall, commercial kitchen refrigeration, plumbing, and seating fixtures.'),
+('LOC-005', 'Dance Room',       'Performing Arts & Rehearsal Studio','Active', '3 Floors · 9 Rooms',
+ 'Sprung wood flooring, full-length mirrors, studio audio systems, and ventilation.'),
+('LOC-006', 'Campus Gymnasium', 'Indoor Court & Sports Complex',    'Active', '3 Floors · 9 Rooms',
+ 'Indoor sports complex, bleachers, scoreboard electronics, court flooring, and shower plumbing.')
 ON CONFLICT (id) DO NOTHING;
 
 -- ------------------------------------------------------------

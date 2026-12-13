@@ -28,6 +28,10 @@ import {
 import CustomDropdown from "./CustomDropdown";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import AdminAnalyticsView from "./AdminAnalyticsView";
+import {
+  fetchSharedPortalData,
+  syncReportToSupabase,
+} from "@/lib/reports/sync";
 import AccountDeactivationCard from "./AccountDeactivationCard";
 
 interface AdminPortalProps {
@@ -78,6 +82,136 @@ function RepairStatusPill({ status }: { status: AdminRepairStatus }) {
     >
       {status}
     </span>
+  );
+}
+
+function MaintenanceStaffCard({
+  member,
+  activeWorkload,
+  threshold,
+  onViewProfile,
+  onEdit,
+  onToggleStatus,
+}: {
+  member: MaintenanceStaffMember;
+  activeWorkload: number;
+  threshold: number;
+  onViewProfile: (m: MaintenanceStaffMember) => void;
+  onEdit: (m: MaintenanceStaffMember) => void;
+  onToggleStatus: (m: MaintenanceStaffMember) => void;
+}) {
+  const overloaded = activeWorkload >= threshold;
+  const pct = Math.min(100, Math.round((activeWorkload / threshold) * 100));
+  const isDeactivated = member.accountStatus !== "Active";
+
+  return (
+    <div
+      className={`rounded-2xl border p-4 flex flex-col justify-between gap-4 transition-all ${
+        isDeactivated
+          ? "border-slate-300/80 bg-slate-50/70 opacity-80"
+          : "border-slate-300 bg-white hover:border-[#162338]/40 hover:shadow-sm"
+      }`}
+    >
+      <div className="space-y-3">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eaf0f6] text-xs font-bold text-[#162338] border border-[#162338]/10">
+              {member.initials}
+            </div>
+            <div className="min-w-0">
+              <p className="font-bold text-[#162338] text-[13.5px] truncate">
+                {member.name}
+              </p>
+              <p className="text-[11px] font-mono text-[#c89d3c] font-semibold">
+                {member.id}
+              </p>
+            </div>
+          </div>
+          <span
+            className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+              member.accountStatus === "Active"
+                ? "bg-emerald-50 text-emerald-700"
+                : "bg-slate-200 text-slate-600"
+            }`}
+          >
+            {member.accountStatus}
+          </span>
+        </div>
+
+        <div className="rounded-xl bg-slate-50/80 border border-slate-200 px-3 py-2.5 space-y-1 text-[11.5px]">
+          <p className="font-semibold text-[#243b5a] truncate">
+            {member.department}
+          </p>
+          <p className="text-slate-600 truncate">{member.email}</p>
+          <p className="text-slate-400 font-mono text-[11px]">{member.phone}</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11.5px]">
+            <span className="font-semibold text-[#162338]">
+              {activeWorkload} active{" "}
+              <span className="font-normal text-slate-400">
+                / {threshold} cap
+              </span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              {overloaded && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  High
+                </span>
+              )}
+              <span className="text-slate-500">
+                {member.completedRepairs} done
+              </span>
+            </div>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                overloaded
+                  ? "bg-amber-500"
+                  : activeWorkload > 0
+                  ? "bg-blue-600"
+                  : "bg-emerald-500"
+              }`}
+              style={{
+                width: `${Math.max(activeWorkload > 0 ? 12 : 0, pct)}%`,
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t border-slate-200 pt-3 flex items-center justify-between gap-2">
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onViewProfile(member)}
+            className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-[#162338] cursor-pointer"
+          >
+            Profile
+          </button>
+          <button
+            type="button"
+            onClick={() => onEdit(member)}
+            className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 cursor-pointer"
+          >
+            Edit
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => onToggleStatus(member)}
+          className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+            member.accountStatus === "Active"
+              ? "border-rose-200 bg-rose-50/70 text-[#c94a4a] hover:bg-rose-100"
+              : "border-emerald-200 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100"
+          }`}
+        >
+          {member.accountStatus === "Active" ? "Deactivate" : "Activate"}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -145,7 +279,12 @@ export default function AdminPortal({
         const saved = localStorage.getItem(ADMIN_STORAGE_KEYS.STUDENTS);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const hasLegacySeed =
+              parsed.some((l: { name?: string }) => l?.name === "Main Building") &&
+              !parsed.some((l: { name?: string }) => l?.name === "AVR");
+            return hasLegacySeed ? INITIAL_LOCATIONS : parsed;
+          }
         }
       } catch {
         // Ignore
@@ -160,7 +299,12 @@ export default function AdminPortal({
         const saved = localStorage.getItem(ADMIN_STORAGE_KEYS.LOCATIONS);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const hasLegacySeed =
+              parsed.some((l: { name?: string }) => l?.name === "Main Building") &&
+              !parsed.some((l: { name?: string }) => l?.name === "AVR");
+            return hasLegacySeed ? INITIAL_LOCATIONS : parsed;
+          }
         }
       } catch {
         // Ignore
@@ -175,7 +319,12 @@ export default function AdminPortal({
         const saved = localStorage.getItem(ADMIN_STORAGE_KEYS.STAFF);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const hasLegacySeed =
+              parsed.some((l: { name?: string }) => l?.name === "Main Building") &&
+              !parsed.some((l: { name?: string }) => l?.name === "AVR");
+            return hasLegacySeed ? INITIAL_LOCATIONS : parsed;
+          }
         }
       } catch {
         // Ignore
@@ -190,7 +339,12 @@ export default function AdminPortal({
         const saved = localStorage.getItem(ADMIN_STORAGE_KEYS.LOGS);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const hasLegacySeed =
+              parsed.some((l: { name?: string }) => l?.name === "Main Building") &&
+              !parsed.some((l: { name?: string }) => l?.name === "AVR");
+            return hasLegacySeed ? INITIAL_LOCATIONS : parsed;
+          }
         }
       } catch {
         // Ignore
@@ -207,6 +361,15 @@ export default function AdminPortal({
           if (saved) {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed)) {
+              const hasLegacySeed = parsed.some(
+                (r: { location?: string }) =>
+                  typeof r?.location === "string" &&
+                  (r.location.startsWith("Main Building") ||
+                    r.location.startsWith("Science Building"))
+              );
+              if (hasLegacySeed) {
+                return INITIAL_ADMIN_REQUESTS;
+              }
               const fallbackById = new Map(
                 INITIAL_ADMIN_REQUESTS.map((r) => [r.id, r])
               );
@@ -247,7 +410,12 @@ export default function AdminPortal({
         const saved = localStorage.getItem(ADMIN_STORAGE_KEYS.NOTIFICATIONS);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const hasLegacySeed =
+              parsed.some((l: { name?: string }) => l?.name === "Main Building") &&
+              !parsed.some((l: { name?: string }) => l?.name === "AVR");
+            return hasLegacySeed ? INITIAL_LOCATIONS : parsed;
+          }
         }
       } catch {
         // Ignore
@@ -607,10 +775,133 @@ export default function AdminPortal({
     });
   };
 
+  // Sync live reports, notifications, and activity logs from Supabase
+  useEffect(() => {
+    let active = true;
+    const loadShared = async () => {
+      const shared = await fetchSharedPortalData();
+      if (!active || !shared) return;
+
+      if (shared.reports.length > 0) {
+        setRepairRequests((prev) => {
+          const prevById = new Map(prev.map((p) => [p.id, p]));
+          const mapped: AdminRepairRequest[] = shared.reports.map((r) => {
+            const existing = prevById.get(r.id);
+            return {
+              id: r.id,
+              title: r.title,
+              location: r.location,
+              reporter: r.reporter,
+              reporterEmail: r.reporterEmail,
+              assignedStaff: r.assignedStaff,
+              status: r.status,
+              priority: r.priority,
+              category: r.category,
+              submittedAt: r.submittedAt || existing?.submittedAt || r.submittedDateIso,
+              submittedDateIso: r.submittedDateIso,
+              targetCompletionDate: r.targetCompletionDate,
+              completedAtIso: r.completedAtIso,
+              rejectionReason: r.rejectionReason,
+              archived: r.archived,
+              attachment: r.attachment ?? existing?.attachment,
+              attachmentUrl: existing?.attachmentUrl ?? r.attachmentUrl,
+              descriptionMarkdown: r.descriptionMarkdown,
+              completionReport: r.completionReport
+                ? {
+                    ...r.completionReport,
+                    additionalRemarks:
+                      r.completionReport.additionalRemarks ?? "",
+                  }
+                : existing?.completionReport,
+            };
+          });
+          const seen = new Set(mapped.map((m) => m.id));
+          const localOnly = prev.filter((p) => !seen.has(p.id));
+          return [...mapped, ...localOnly];
+        });
+      }
+
+      if (shared.activityLogs.length > 0) {
+        setActivityLogs(
+          shared.activityLogs.map((l) => ({
+            id: l.id,
+            title: l.title,
+            category: (l.category as ActivityLogEntry["category"]) || "Status update",
+            actor: l.actor,
+            userId: l.userId,
+            userName: l.userName,
+            relatedRequestId: l.relatedRequestId,
+            dateTime: l.dateTime,
+            detailsMarkdown: l.detailsMarkdown,
+          }))
+        );
+      }
+
+      const adminNotifs = shared.notifications.filter(
+        (n) => !n.recipientRole || n.recipientRole === "admin"
+      );
+      if (adminNotifs.length > 0) {
+        setAdminNotifications((prev) => {
+          const readById = new Map(prev.map((p) => [p.id, p.read]));
+          return adminNotifs.map((n) => ({
+            id: n.id,
+            requestId: n.reportId,
+            title: n.title,
+            message: n.message,
+            type: (n.type as AdminNotification["type"]) || "status",
+            timestamp: n.timestamp,
+            read: readById.get(n.id) ?? n.read,
+          }));
+        });
+      }
+    };
+
+    loadShared();
+    window.addEventListener("focus", loadShared);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", loadShared);
+    };
+  }, []);
+
   const syncCrossPortalRequest = (
     req: AdminRepairRequest,
     notifMessage?: string
   ) => {
+    syncReportToSupabase({
+      reportId: req.id,
+      title: req.title,
+      location: req.location,
+      description: req.descriptionMarkdown,
+      status: req.status,
+      priority: req.priority,
+      category: req.category,
+      reporterName: req.reporter,
+      reporterEmail: req.reporterEmail,
+      assignedStaffName: req.assignedStaff,
+      assignedAdminName: adminProfile.name,
+      targetCompletionDate: req.targetCompletionDate,
+      rejectionReason: req.rejectionReason,
+      archived: req.archived,
+      updatedBy: `${adminProfile.name} (Admin)`,
+      timelineNote:
+        notifMessage || `Admin updated ${req.id} to ${req.status}.`,
+      completionReport: req.completionReport
+        ? {
+            workPerformed: req.completionReport.workPerformed,
+            completionDescription: req.completionReport.completionDescription,
+            completionDate: req.completionReport.completionDate,
+            additionalRemarks: req.completionReport.additionalRemarks,
+            materialsUsed: req.completionReport.materialsUsed,
+            equipmentUsed: req.completionReport.equipmentUsed,
+            submittedBy: req.completionReport.submittedBy,
+            reviewStatus: req.completionReport.reviewStatus,
+            rejectionReason: req.completionReport.rejectionReason,
+            reviewedBy: req.completionReport.reviewedBy,
+            afterPhotos: req.completionReport.afterPhotos,
+          }
+        : undefined,
+    });
     try {
       // Sync to Student / User reports in localStorage
       const userRaw = localStorage.getItem("jdjs_srs_reports_v1");
@@ -732,6 +1023,158 @@ export default function AdminPortal({
       { floor: "2nd Floor", rooms: ["Room 201", "Room 202", "Room 203"] },
       { floor: "3rd Floor", rooms: ["Room 301", "Room 302", "Room 303"] },
     ];
+  };
+
+  const renderFacilityIcon = (name: string) => {
+    const key = name.trim().toLowerCase();
+
+    if (key.includes("avr") || key.includes("audio") || key.includes("media")) {
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-5 h-5"
+        >
+          <rect width="20" height="14" x="2" y="3" rx="2.5" />
+          <polygon points="10 7.5 15 10 10 12.5 10 7.5" fill="currentColor" stroke="none" />
+          <path d="M8 21h8" />
+          <path d="M12 17v4" />
+        </svg>
+      );
+    }
+
+    if (key.includes("field") || key.includes("ground") || key.includes("oval")) {
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-5 h-5"
+        >
+          <rect width="20" height="14" x="2" y="5" rx="2.5" />
+          <path d="M12 5v14" />
+          <circle cx="12" cy="12" r="2.75" />
+          <path d="M2 9.5h2.5v5H2" />
+          <path d="M22 9.5h-2.5v5H22" />
+        </svg>
+      );
+    }
+
+    if (key.includes("function") || key.includes("event")) {
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-5 h-5"
+        >
+          <path d="M4 20h16" />
+          <path d="M6 20V10a6 6 0 0 1 12 0v10" />
+          <path d="M12 3v2" />
+          <path d="m17 5-1 1.5" />
+          <path d="m7 5 1 1.5" />
+          <path d="M9.5 14.5h5" />
+          <path d="M12 12v5" />
+        </svg>
+      );
+    }
+
+    if (key.includes("dining") || key.includes("cafeteria") || key.includes("kitchen")) {
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-5 h-5"
+        >
+          <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+          <path d="M7 2v20" />
+          <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+        </svg>
+      );
+    }
+
+    if (key.includes("dance") || key.includes("studio") || key.includes("music")) {
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-5 h-5"
+        >
+          <path d="M9 18V5l11-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="17" cy="16" r="3" />
+        </svg>
+      );
+    }
+
+    if (key.includes("gym") || key.includes("gymnasium") || key.includes("court")) {
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="w-5 h-5"
+        >
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M2.6 12h18.8" />
+          <path d="M12 2.5v19" />
+          <path d="M5.5 5.2a9 9 0 0 1 0 13.6" />
+          <path d="M18.5 5.2a9 9 0 0 0 0 13.6" />
+        </svg>
+      );
+    }
+
+    return (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="w-5 h-5"
+      >
+        <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
+        <path d="M9 22v-4h6v4" />
+        <path d="M8 6h.01" />
+        <path d="M16 6h.01" />
+        <path d="M12 6h.01" />
+        <path d="M12 10h.01" />
+        <path d="M12 14h.01" />
+        <path d="M16 10h.01" />
+        <path d="M16 14h.01" />
+        <path d="M8 10h.01" />
+        <path d="M8 14h.01" />
+      </svg>
+    );
   };
 
   const navigateTo = (section: AdminNavSection) => {
@@ -1877,6 +2320,92 @@ export default function AdminPortal({
     return map;
   }, [repairRequests]);
 
+  const doesSpecialtyMatchCategory = (
+    specialty: string,
+    category?: string
+  ): boolean => {
+    if (!category) return false;
+    const specNorm = specialty.trim().toLowerCase();
+    const catNorm = category.trim().toLowerCase();
+    if (specNorm === catNorm) return true;
+    const keywords = [
+      "electrical",
+      "hvac",
+      "climate",
+      "plumbing",
+      "structural",
+      "av",
+      "it",
+      "furniture",
+      "fixtures",
+      "safety",
+      "lighting",
+      "general",
+    ];
+    return keywords.some((kw) => specNorm.includes(kw) && catNorm.includes(kw));
+  };
+
+  const getRecommendedStaffForRequest = (
+    req: AdminRepairRequest
+  ): MaintenanceStaffMember | undefined => {
+    const activeStaff = staffList.filter((s) => s.accountStatus === "Active");
+    if (activeStaff.length === 0) return undefined;
+
+    const matching = activeStaff.filter((s) =>
+      doesSpecialtyMatchCategory(s.specialty, req.category)
+    );
+    const pool = matching.length > 0 ? matching : activeStaff;
+
+    return [...pool].sort((a, b) => {
+      const loadA = staffWorkloadMap.get(a.name) ?? 0;
+      const loadB = staffWorkloadMap.get(b.name) ?? 0;
+      if (loadA !== loadB) return loadA - loadB;
+      return a.name.localeCompare(b.name);
+    })[0];
+  };
+
+  const openAssignStaffModal = (req: AdminRepairRequest) => {
+    setAssigningRequest(req);
+    if (req.assignedStaff && req.assignedStaff !== "Unassigned") {
+      setAssignStaffDraft(req.assignedStaff);
+    } else {
+      const recommended = getRecommendedStaffForRequest(req);
+      setAssignStaffDraft(recommended?.name ?? "");
+    }
+    setAssignTargetDateDraft(req.targetCompletionDate || "2026-12-15");
+    setAssignError(null);
+  };
+
+  const staffSpecialtyGroups = useMemo(() => {
+    const specialtiesToShow =
+      staffSpecialtyFilter === "All specialties"
+        ? Array.from(
+            new Set([
+              ...STAFF_SPECIALTIES,
+              ...staffList.map((s) => s.specialty),
+            ])
+          )
+        : [staffSpecialtyFilter];
+
+    return specialtiesToShow
+      .map((spec) => ({
+        specialty: spec,
+        members: staffList.filter((m) => m.specialty === spec),
+      }))
+      .filter((g) => g.members.length > 0);
+  }, [staffList, staffSpecialtyFilter]);
+
+  const allSpecialtyOptions = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...STAFF_SPECIALTIES,
+          ...staffList.map((s) => s.specialty).filter(Boolean),
+        ])
+      ),
+    [staffList]
+  );
+
   // Filtered Activity Logs
   const filteredActivityLogs = useMemo(() => {
     if (activityFilter === "All activity") return activityLogs;
@@ -2515,10 +3044,10 @@ export default function AdminPortal({
             alt="JDJS University Campus Background"
             fill
             sizes="100vw"
-            className="object-cover object-center opacity-50 pointer-events-none select-none"
+            className="object-cover object-center opacity-95 pointer-events-none select-none"
           />
           <div
-            className="absolute inset-0 bg-white/75 backdrop-blur-[3px] pointer-events-none"
+            className="absolute inset-0 bg-white/40 backdrop-blur-[1.5px] pointer-events-none"
             aria-hidden="true"
           />
           <main
@@ -2765,10 +3294,15 @@ export default function AdminPortal({
                                     </button>
                                   )}
                                   <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                       <p className="font-bold text-[#162338] text-[13.5px]">
                                         {req.title}
                                       </p>
+                                      {req.category && (
+                                        <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-[#243b5a]">
+                                          {req.category}
+                                        </span>
+                                      )}
                                       {overdue && (
                                         <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
                                           Overdue
@@ -2958,57 +3492,88 @@ export default function AdminPortal({
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
-                <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-b border-slate-100">
-                  <div className="flex-1 min-w-[210px]">
-                    <input
-                      type="text"
-                      value={reportSearchQuery}
-                      onChange={(e) => setReportSearchQuery(e.target.value)}
-                      placeholder="Search by Request ID, student name, title, or location..."
-                      className="w-full h-9 rounded-xl border border-slate-200 px-3.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#162338] focus:outline-none"
-                    />
+              <div className="rounded-2xl border border-slate-300 bg-white shadow-2xs overflow-hidden">
+                {/* Filter & Search Toolbar */}
+                <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/50 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center">
+                    <div className="sm:col-span-2 lg:col-span-4">
+                      <input
+                        type="text"
+                        value={reportSearchQuery}
+                        onChange={(e) => setReportSearchQuery(e.target.value)}
+                        placeholder="Search ID, student, title, or location..."
+                        className="w-full h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#162338] focus:outline-none"
+                      />
+                    </div>
+                    <div className="lg:col-span-2">
+                      <CustomDropdown
+                        compact
+                        value={dashStatusFilter}
+                        onChange={setDashStatusFilter}
+                        options={[
+                          "All statuses",
+                          ...ALL_REPAIR_STATUSES,
+                          "Overdue",
+                        ]}
+                      />
+                    </div>
+                    <div className="lg:col-span-2">
+                      <CustomDropdown
+                        compact
+                        value={dashLocationFilter}
+                        onChange={setDashLocationFilter}
+                        options={locationFilterOptions}
+                      />
+                    </div>
+                    <div className="lg:col-span-2">
+                      <CustomDropdown
+                        compact
+                        value={reportDateFilter}
+                        onChange={setReportDateFilter}
+                        options={[
+                          "All dates",
+                          "Today",
+                          "Last 7 days",
+                          "Last 30 days",
+                        ]}
+                      />
+                    </div>
+                    <div className="lg:col-span-2">
+                      <CustomDropdown
+                        compact
+                        value={dashStaffFilter}
+                        onChange={setDashStaffFilter}
+                        options={staffFilterOptions}
+                      />
+                    </div>
                   </div>
-                  <div className="w-40">
-                    <CustomDropdown
-                      compact
-                      value={dashStatusFilter}
-                      onChange={setDashStatusFilter}
-                      options={[
-                        "All statuses",
-                        ...ALL_REPAIR_STATUSES,
-                        "Overdue",
-                      ]}
-                    />
-                  </div>
-                  <div className="w-44">
-                    <CustomDropdown
-                      compact
-                      value={dashLocationFilter}
-                      onChange={setDashLocationFilter}
-                      options={locationFilterOptions}
-                    />
-                  </div>
-                  <div className="w-36">
-                    <CustomDropdown
-                      compact
-                      value={reportDateFilter}
-                      onChange={setReportDateFilter}
-                      options={[
-                        "All dates",
-                        "Today",
-                        "Last 7 days",
-                        "Last 30 days",
-                      ]}
-                    />
-                  </div>
-                  <div className="w-40">
-                    <CustomDropdown
-                      compact
-                      value={dashStaffFilter}
-                      onChange={setDashStaffFilter}
-                      options={staffFilterOptions}
-                    />
+                  <div className="flex items-center justify-between text-[11.5px] text-slate-500">
+                    <span>
+                      Showing{" "}
+                      <strong className="text-[#162338]">
+                        {filteredReportsPageRequests.length}
+                      </strong>{" "}
+                      {showArchivedRequests ? "archived" : "active"} request(s)
+                    </span>
+                    {(reportSearchQuery ||
+                      dashStatusFilter !== "All statuses" ||
+                      dashLocationFilter !== "All locations" ||
+                      reportDateFilter !== "All dates" ||
+                      dashStaffFilter !== "All staff") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportSearchQuery("");
+                          setDashStatusFilter("All statuses");
+                          setDashLocationFilter("All locations");
+                          setReportDateFilter("All dates");
+                          setDashStaffFilter("All staff");
+                        }}
+                        className="font-semibold text-[#284b7a] hover:text-[#162338] hover:underline cursor-pointer"
+                      >
+                        Reset filters
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -3018,34 +3583,50 @@ export default function AdminPortal({
                     criteria.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
-                    <table className="w-full text-left border-collapse min-w-[920px]">
-                      <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                         <tr>
-                          <th className="py-3.5 pl-6 pr-4">REPORT</th>
-                          <th className="py-3.5 px-4">LOCATION</th>
-                          <th className="py-3.5 px-4">SUBMITTED BY</th>
-                          <th className="py-3.5 px-4">ASSIGNED STAFF</th>
-                          <th className="py-3.5 px-4">STATUS</th>
-                          <th className="py-3.5 pl-4 pr-6 text-right">
+                          <th className="py-3 pl-6 pr-4 w-[36%]">REPORT</th>
+                          <th className="py-3 px-4 w-[20%]">
+                            LOCATION &amp; REPORTER
+                          </th>
+                          <th className="py-3 px-4 w-[16%]">ASSIGNED STAFF</th>
+                          <th className="py-3 px-4 w-[13%]">STATUS</th>
+                          <th className="py-3 pl-4 pr-6 text-right w-[15%]">
                             ACTIONS
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 text-sm">
+                      <tbody className="divide-y divide-slate-300/80 text-sm">
                         {filteredReportsPageRequests.map((req) => {
                           const previewUrl = getAttachmentPreviewUrl(
                             req.attachment,
                             req.attachmentUrl
                           );
                           const overdue = isOverdueRequest(req);
+                          const rowAccentClass = overdue
+                            ? "border-l-4 border-l-red-500"
+                            : req.status === "Pending"
+                            ? "border-l-4 border-l-amber-400"
+                            : req.status === "Approved"
+                            ? "border-l-4 border-l-teal-500"
+                            : req.status === "Assigned"
+                            ? "border-l-4 border-l-blue-500"
+                            : req.status === "In Progress"
+                            ? "border-l-4 border-l-indigo-500"
+                            : req.status === "On Hold"
+                            ? "border-l-4 border-l-orange-500"
+                            : req.status === "Completed"
+                            ? "border-l-4 border-l-emerald-500"
+                            : "border-l-4 border-l-rose-400";
                           return (
                             <tr
                               key={req.id}
-                              className="hover:bg-slate-50/80 transition-colors"
+                              className={`odd:bg-white even:bg-slate-50/80 hover:bg-[#eef3f9]/80 transition-colors align-top ${rowAccentClass}`}
                             >
-                              <td className="py-4 pl-6 pr-4">
-                                <div className="flex items-center gap-3">
+                              <td className="py-4 pl-5 pr-4">
+                                <div className="flex items-start gap-3.5">
                                   {previewUrl && (
                                     <button
                                       type="button"
@@ -3056,7 +3637,7 @@ export default function AdminPortal({
                                         })
                                       }
                                       title="Click to zoom uploaded photo"
-                                      className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 shadow-2xs hover:ring-2 hover:ring-[#d4a843] transition-all cursor-zoom-in"
+                                      className="mt-0.5 h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-2xs hover:ring-2 hover:ring-[#d4a843] transition-all cursor-zoom-in"
                                     >
                                       {/* eslint-disable-next-line @next/next/no-img-element */}
                                       <img
@@ -3066,19 +3647,27 @@ export default function AdminPortal({
                                       />
                                     </button>
                                   )}
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
-                                      <p className="font-bold text-[#162338] text-[13.5px]">
-                                        {req.title}
-                                      </p>
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-mono text-[11px] font-bold text-[#c89d3c]">
+                                        {req.id}
+                                      </span>
+                                      {req.category && (
+                                        <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-[#243b5a]">
+                                          {req.category}
+                                        </span>
+                                      )}
                                       {overdue && (
                                         <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">
                                           Overdue
                                         </span>
                                       )}
                                     </div>
-                                    <p className="text-xs text-slate-400 font-mono mt-0.5">
-                                      {req.id} · {req.submittedAt}
+                                    <p className="font-bold text-[#162338] text-[13.5px] leading-snug">
+                                      {req.title}
+                                    </p>
+                                    <p className="text-[11px] text-slate-400">
+                                      Submitted {req.submittedAt}
                                       {req.targetCompletionDate
                                         ? ` · Due ${req.targetCompletionDate}`
                                         : ""}
@@ -3086,71 +3675,69 @@ export default function AdminPortal({
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-4 px-4 text-xs font-medium text-slate-700">
-                                {req.location}
+                              <td className="py-4 px-4">
+                                <p className="text-xs font-semibold text-[#162338] leading-snug">
+                                  {req.location}
+                                </p>
+                                <p className="mt-1 text-[11.5px] text-slate-500">
+                                  By {req.reporter}
+                                </p>
                               </td>
-                              <td className="py-4 px-4 text-xs text-slate-600">
-                                {req.reporter}
-                              </td>
-                              <td className="py-4 px-4 text-xs font-medium text-[#162338]">
-                                <div className="flex items-center gap-2">
-                                  <span>{req.assignedStaff}</span>
+                              <td className="py-4 px-4 text-xs">
+                                <div className="space-y-1.5">
+                                  <p
+                                    className={`font-semibold ${
+                                      req.assignedStaff === "Unassigned"
+                                        ? "text-slate-400 italic"
+                                        : "text-[#162338]"
+                                    }`}
+                                  >
+                                    {req.assignedStaff}
+                                  </p>
                                   {req.status !== "Rejected" && (
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        setAssigningRequest(req);
-                                        setAssignStaffDraft(
-                                          req.assignedStaff !== "Unassigned"
-                                            ? req.assignedStaff
-                                            : staffList.find(
-                                                (s) =>
-                                                  s.accountStatus === "Active"
-                                              )?.name || ""
-                                        );
-                                        setAssignTargetDateDraft(
-                                          req.targetCompletionDate ||
-                                            "2026-12-15"
-                                        );
-                                        setAssignError(null);
-                                      }}
-                                      className="rounded-md bg-slate-100 hover:bg-slate-200 px-2 py-0.5 text-[10.5px] font-semibold text-[#162338] cursor-pointer"
+                                      onClick={() => openAssignStaffModal(req)}
+                                      className="inline-flex items-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-[#162338] shadow-2xs cursor-pointer"
                                     >
                                       {req.assignedStaff === "Unassigned"
-                                        ? "Assign"
+                                        ? "Assign Staff"
                                         : "Reassign"}
                                     </button>
                                   )}
                                 </div>
                               </td>
-                              <td className="py-4 px-4 w-40">
-                                <CustomDropdown
-                                  compact
-                                  value={req.status}
-                                  onChange={(st) => {
-                                    if (st === "Rejected") {
-                                      setRejectingRequest(req);
-                                      setRejectionReasonDraft(
-                                        req.rejectionReason || ""
-                                      );
-                                      setRejectionError(null);
-                                      return;
-                                    }
-                                    handleUpdateRepairRequest(req.id, {
-                                      status: st as AdminRepairRequest["status"],
-                                    });
-                                  }}
-                                  options={[...ALL_REPAIR_STATUSES]}
-                                />
+                              <td className="py-4 px-4">
+                                <div className="w-36">
+                                  <CustomDropdown
+                                    compact
+                                    value={req.status}
+                                    onChange={(st) => {
+                                      if (st === "Rejected") {
+                                        setRejectingRequest(req);
+                                        setRejectionReasonDraft(
+                                          req.rejectionReason || ""
+                                        );
+                                        setRejectionError(null);
+                                        return;
+                                      }
+                                      handleUpdateRepairRequest(req.id, {
+                                        status:
+                                          st as AdminRepairRequest["status"],
+                                      });
+                                    }}
+                                    options={[...ALL_REPAIR_STATUSES]}
+                                  />
+                                </div>
                               </td>
-                              <td className="py-4 pl-4 pr-6 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1.5">
+                              <td className="py-4 pl-4 pr-6 text-right">
+                                <div className="flex flex-col items-end gap-1.5">
                                   {req.status === "Pending" && (
-                                    <>
+                                    <div className="inline-flex items-center gap-1.5">
                                       <button
                                         type="button"
                                         onClick={() => handleApproveRequest(req)}
-                                        className="rounded-lg bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 cursor-pointer"
+                                        className="rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 cursor-pointer"
                                       >
                                         Approve
                                       </button>
@@ -3161,35 +3748,37 @@ export default function AdminPortal({
                                           setRejectionReasonDraft("");
                                           setRejectionError(null);
                                         }}
-                                        className="rounded-lg bg-rose-50 hover:bg-rose-100 px-2.5 py-1 text-[11px] font-semibold text-rose-700 cursor-pointer"
+                                        className="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 text-[11px] font-semibold text-rose-700 cursor-pointer"
                                       >
                                         Reject
                                       </button>
-                                    </>
+                                    </div>
                                   )}
-                                  <button
-                                    type="button"
-                                    onClick={() => setViewingRequest(req)}
-                                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#162338] hover:bg-slate-100 cursor-pointer"
-                                  >
-                                    Details
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingRequest(req)}
-                                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleToggleArchiveRequest(req)
-                                    }
-                                    className="rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 cursor-pointer"
-                                  >
-                                    {req.archived ? "Restore" : "Archive"}
-                                  </button>
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setViewingRequest(req)}
+                                      className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-[#162338] cursor-pointer"
+                                    >
+                                      Details
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingRequest(req)}
+                                      className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleToggleArchiveRequest(req)
+                                      }
+                                      className="rounded-lg border border-amber-200/70 bg-amber-50/70 hover:bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800 cursor-pointer"
+                                    >
+                                      {req.archived ? "Restore" : "Archive"}
+                                    </button>
+                                  </div>
                                 </div>
                               </td>
                             </tr>
@@ -3376,40 +3965,12 @@ export default function AdminPortal({
                 {locations.map((loc) => (
                   <div
                     key={loc.id}
-                    className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs flex flex-col justify-between transition-shadow hover:shadow-md"
+                    className="rounded-2xl border border-slate-300 bg-white p-6 shadow-2xs flex flex-col justify-between transition-shadow hover:border-[#162338]/35 hover:shadow-md"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf0f6] text-[#162338]">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.9"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="w-5 h-5"
-                          >
-                            <rect
-                              width="16"
-                              height="20"
-                              x="4"
-                              y="2"
-                              rx="2"
-                              ry="2"
-                            />
-                            <path d="M9 22v-4h6v4" />
-                            <path d="M8 6h.01" />
-                            <path d="M16 6h.01" />
-                            <path d="M12 6h.01" />
-                            <path d="M12 10h.01" />
-                            <path d="M12 14h.01" />
-                            <path d="M16 10h.01" />
-                            <path d="M16 14h.01" />
-                            <path d="M8 10h.01" />
-                            <path d="M8 14h.01" />
-                          </svg>
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#eaf0f6] text-[#162338] border border-[#162338]/10">
+                          {renderFacilityIcon(loc.name)}
                         </div>
 
                         {loc.status === "Active" ? (
@@ -3593,15 +4154,6 @@ export default function AdminPortal({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
-                  <div className="w-52">
-                    <CustomDropdown
-                      compact
-                      value={staffSpecialtyFilter}
-                      onChange={setStaffSpecialtyFilter}
-                      options={["All specialties", ...STAFF_SPECIALTIES]}
-                      ariaLabel="Filter staff by specialty"
-                    />
-                  </div>
                   <button
                     type="button"
                     onClick={() => setAddingStaffModal(true)}
@@ -3612,131 +4164,127 @@ export default function AdminPortal({
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-2xs overflow-hidden">
-                <div className="overflow-x-auto max-h-[560px] overflow-y-auto">
-                  <table className="w-full text-left border-collapse min-w-[920px]">
-                    <thead className="sticky top-0 z-10 bg-slate-50/90 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      <tr>
-                        <th className="py-4 pl-6 pr-4">STAFF MEMBER</th>
-                        <th className="py-4 px-4">DEPARTMENT &amp; SPECIALIZATION</th>
-                        <th className="py-4 px-4">CONTACT INFO</th>
-                        <th className="py-4 px-4">WORKLOAD</th>
-                        <th className="py-4 px-4">STATUS</th>
-                        <th className="py-4 pl-4 pr-6 text-right">ACTIONS</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
-                      {staffList
-                        .filter(
-                          (member) =>
-                            staffSpecialtyFilter === "All specialties" ||
-                            member.specialty === staffSpecialtyFilter
-                        )
-                        .map((member) => {
-                          const activeWorkload =
-                            staffWorkloadMap.get(member.name) ?? 0;
-                          const overloaded =
-                            activeWorkload >=
-                            Math.max(1, Number(maxWorkloadThreshold) || 3);
-                          return (
-                            <tr
+              {/* Specialty Quick-Filter Pills */}
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-300 bg-white/95 px-5 py-3.5 shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setStaffSpecialtyFilter("All specialties")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    staffSpecialtyFilter === "All specialties"
+                      ? "bg-[#162338] text-white shadow-2xs"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-[#162338]"
+                  }`}
+                >
+                  <span>All Specialties</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold ${
+                      staffSpecialtyFilter === "All specialties"
+                        ? "bg-white/20 text-[#d4a843]"
+                        : "bg-white text-[#162338]"
+                    }`}
+                  >
+                    {staffList.length}
+                  </span>
+                </button>
+                {STAFF_SPECIALTIES.map((spec) => {
+                  const count = staffList.filter(
+                    (s) => s.specialty === spec
+                  ).length;
+                  if (count === 0) return null;
+                  const active = staffSpecialtyFilter === spec;
+                  return (
+                    <button
+                      key={spec}
+                      type="button"
+                      onClick={() => setStaffSpecialtyFilter(spec)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#162338] text-white shadow-2xs"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-[#162338]"
+                      }`}
+                    >
+                      <span>{spec}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.2 text-[10.5px] font-bold ${
+                          active
+                            ? "bg-white/20 text-[#d4a843]"
+                            : "bg-white text-[#162338]"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Grouped by Specialty */}
+              <div className="space-y-6">
+                {staffSpecialtyGroups.length === 0 ? (
+                  <div className="rounded-2xl border border-slate-200/80 bg-white py-14 px-6 text-center text-xs text-slate-400 shadow-2xs">
+                    No maintenance staff match the selected specialty.
+                  </div>
+                ) : (
+                  staffSpecialtyGroups.map((group) => {
+                    const threshold = Math.max(
+                      1,
+                      Number(maxWorkloadThreshold) || 3
+                    );
+                    const activeCount = group.members.filter(
+                      (m) => m.accountStatus === "Active"
+                    ).length;
+                    const availableCount = group.members.filter(
+                      (m) =>
+                        m.accountStatus === "Active" &&
+                        (staffWorkloadMap.get(m.name) ?? 0) === 0
+                    ).length;
+
+                    return (
+                      <section
+                        key={group.specialty}
+                        className="rounded-2xl border border-slate-300 bg-white shadow-2xs overflow-hidden"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/90 px-6 py-4">
+                          <div className="flex items-center gap-2.5">
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#d4a843]" />
+                            <h2 className="text-[15.5px] font-bold text-[#162338]">
+                              {group.specialty}
+                            </h2>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                            <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[#162338]">
+                              {group.members.length} staff
+                            </span>
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-emerald-700">
+                              {availableCount} available
+                            </span>
+                            {activeCount < group.members.length && (
+                              <span className="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-slate-600">
+                                {group.members.length - activeCount} inactive
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 p-5">
+                          {group.members.map((member) => (
+                            <MaintenanceStaffCard
                               key={member.id}
-                              className="hover:bg-slate-50/70 transition-colors"
-                            >
-                              <td className="py-4 pl-6 pr-4">
-                                <div className="flex items-center gap-3">
-                                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#eaf0f6] text-xs font-bold text-[#162338]">
-                                    {member.initials}
-                                  </div>
-                                  <div>
-                                    <p className="font-bold text-[#162338] text-[13.5px]">
-                                      {member.name}
-                                    </p>
-                                    <p className="text-xs text-slate-400">
-                                      {member.status}
-                                    </p>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="py-4 px-4">
-                                <p className="text-xs font-semibold text-[#162338]">
-                                  {member.specialty}
-                                </p>
-                                <p className="text-[11px] text-slate-400">
-                                  {member.department}
-                                </p>
-                              </td>
-                              <td className="py-4 px-4 text-xs text-slate-600">
-                                <p>{member.email}</p>
-                                <p className="text-[11px] text-slate-400">
-                                  {member.phone}
-                                </p>
-                              </td>
-                              <td className="py-4 px-4 text-xs">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-[#162338]">
-                                    {activeWorkload} active
-                                  </span>
-                                  {overloaded && (
-                                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                                      High
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-slate-400">
-                                  {member.completedRepairs} completed
-                                </p>
-                              </td>
-                              <td className="py-4 px-4">
-                                <span
-                                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                                    member.accountStatus === "Active"
-                                      ? "bg-emerald-50 text-emerald-700"
-                                      : "bg-slate-200 text-slate-600"
-                                  }`}
-                                >
-                                  {member.accountStatus}
-                                </span>
-                              </td>
-                              <td className="py-4 pl-4 pr-6 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => setViewingStaff(member)}
-                                    className="rounded-lg px-2 py-1 text-xs font-semibold text-[#162338] hover:bg-slate-100 cursor-pointer"
-                                  >
-                                    Profile
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingStaff(member)}
-                                    className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleToggleStaffAccountStatus(member)
-                                    }
-                                    className={`rounded-lg px-2 py-1 text-xs font-semibold cursor-pointer ${
-                                      member.accountStatus === "Active"
-                                        ? "text-[#c94a4a] hover:bg-red-50"
-                                        : "text-emerald-700 hover:bg-emerald-50"
-                                    }`}
-                                  >
-                                    {member.accountStatus === "Active"
-                                      ? "Deactivate"
-                                      : "Activate"}
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                </div>
+                              member={member}
+                              activeWorkload={
+                                staffWorkloadMap.get(member.name) ?? 0
+                              }
+                              threshold={threshold}
+                              onViewProfile={setViewingStaff}
+                              onEdit={setEditingStaff}
+                              onToggleStatus={handleToggleStaffAccountStatus}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}
@@ -4057,16 +4605,7 @@ export default function AdminPortal({
                             <button
                               type="button"
                               onClick={() => {
-                                setAssigningRequest(req);
-                                setAssignStaffDraft(
-                                  staffList.find(
-                                    (s) => s.accountStatus === "Active"
-                                  )?.name || ""
-                                );
-                                setAssignTargetDateDraft(
-                                  req.targetCompletionDate || "2026-12-15"
-                                );
-                                setAssignError(null);
+                                openAssignStaffModal(req);
                                 setTaMobileDrawerOpen(false);
                               }}
                               className="rounded-lg bg-[#162338] hover:bg-[#1f314d] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
@@ -4197,10 +4736,12 @@ export default function AdminPortal({
                             onChange={setTaBuildingFilter}
                             options={[
                               "All buildings",
-                              "Main",
-                              "Science",
-                              "Engineering",
-                              "Library",
+                              "AVR",
+                              "Field",
+                              "Function Hall",
+                              "Dining Hall",
+                              "Dance Room",
+                              "Campus Gymnasium",
                             ]}
                           />
                         </div>
@@ -4274,7 +4815,7 @@ export default function AdminPortal({
                         </button>
                         {taAvailableExpanded && (
                           <div className="p-4 pt-1 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                            {availableOnlyStaff.map(renderStaffCard)}
+                            {availableOnlyStaff.map((m) => renderStaffCard(m))}
                           </div>
                         )}
                       </div>
@@ -4704,6 +5245,101 @@ export default function AdminPortal({
                 </div>
               </div>
 
+              {/* Administrator Accounts & Role-Based Permissions (moved from Settings) */}
+              <div className="rounded-2xl border border-slate-300 bg-white p-6 sm:p-7 shadow-2xs space-y-5">
+                <div>
+                  <h2 className="text-[16px] font-bold text-[#162338]">
+                    Administrator Accounts &amp; Role-Based Permissions
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Manage administrative roles, access levels, and add
+                    authorized administrators.
+                  </p>
+                </div>
+
+                <div className="divide-y divide-slate-200 rounded-xl border border-slate-300">
+                  {adminAccounts.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs font-bold text-[#162338]">
+                            {acc.name}
+                          </p>
+                          <span className="rounded-full bg-[#eaf0f6] px-2.5 py-0.5 text-[10.5px] font-bold text-[#162338]">
+                            {acc.role}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {acc.email} · {acc.id}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {acc.permissions.map((perm) => (
+                            <span
+                              key={perm}
+                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
+                            >
+                              {perm}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <span
+                        className={`self-start sm:self-center rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                          acc.status === "Active"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-slate-200 text-slate-600"
+                        }`}
+                      >
+                        {acc.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={handleAddAdminAccount}
+                  className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newAdminName}
+                    onChange={(e) => setNewAdminName(e.target.value)}
+                    placeholder="Admin full name"
+                    className="h-9 rounded-xl border border-slate-300 px-3 text-xs text-slate-800"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={newAdminEmail}
+                    onChange={(e) => setNewAdminEmail(e.target.value)}
+                    placeholder="admin@jdjs.edu"
+                    className="h-9 rounded-xl border border-slate-300 px-3 text-xs text-slate-800"
+                  />
+                  <CustomDropdown
+                    compact
+                    value={newAdminRole}
+                    onChange={(v) =>
+                      setNewAdminRole(v as AdminAccountRecord["role"])
+                    }
+                    options={[
+                      "Super Admin",
+                      "Operations Admin",
+                      "Reviewer",
+                    ]}
+                  />
+                  <button
+                    type="submit"
+                    className="h-9 rounded-xl bg-[#162338] hover:bg-[#1f314d] px-4 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    + Add Admin
+                  </button>
+                </form>
+              </div>
+
               <AccountDeactivationCard
                 roleLabel="Administrator"
                 accountName={adminProfile.name}
@@ -4829,101 +5465,6 @@ export default function AdminPortal({
                           Save changes
                         </button>
                       </div>
-                    </form>
-                  </div>
-
-                  {/* Card 1B: Manage Administrator Accounts & Role-Based Permissions */}
-                  <div className="rounded-2xl border border-slate-200/80 bg-white p-7 shadow-2xs space-y-5">
-                    <div>
-                      <h2 className="text-[16px] font-bold text-[#162338]">
-                        Administrator Accounts &amp; Role-Based Permissions
-                      </h2>
-                      <p className="mt-1 text-xs text-slate-400">
-                        Manage administrative roles, access levels, and add
-                        authorized administrators.
-                      </p>
-                    </div>
-
-                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80">
-                      {adminAccounts.map((acc) => (
-                        <div
-                          key={acc.id}
-                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <p className="text-xs font-bold text-[#162338]">
-                                {acc.name}
-                              </p>
-                              <span className="rounded-full bg-[#eaf0f6] px-2.5 py-0.5 text-[10.5px] font-bold text-[#162338]">
-                                {acc.role}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 mt-0.5">
-                              {acc.email} · {acc.id}
-                            </p>
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {acc.permissions.map((perm) => (
-                                <span
-                                  key={perm}
-                                  className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
-                                >
-                                  {perm}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                          <span
-                            className={`self-start sm:self-center rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
-                              acc.status === "Active"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-slate-200 text-slate-600"
-                            }`}
-                          >
-                            {acc.status}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <form
-                      onSubmit={handleAddAdminAccount}
-                      className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100"
-                    >
-                      <input
-                        type="text"
-                        required
-                        value={newAdminName}
-                        onChange={(e) => setNewAdminName(e.target.value)}
-                        placeholder="Admin full name"
-                        className="h-9 rounded-xl border border-slate-200 px-3 text-xs text-slate-800"
-                      />
-                      <input
-                        type="email"
-                        required
-                        value={newAdminEmail}
-                        onChange={(e) => setNewAdminEmail(e.target.value)}
-                        placeholder="admin@jdjs.edu"
-                        className="h-9 rounded-xl border border-slate-200 px-3 text-xs text-slate-800"
-                      />
-                      <CustomDropdown
-                        compact
-                        value={newAdminRole}
-                        onChange={(v) =>
-                          setNewAdminRole(v as AdminAccountRecord["role"])
-                        }
-                        options={[
-                          "Super Admin",
-                          "Operations Admin",
-                          "Reviewer",
-                        ]}
-                      />
-                      <button
-                        type="submit"
-                        className="h-9 rounded-xl bg-[#162338] hover:bg-[#1f314d] px-4 text-xs font-semibold text-white cursor-pointer"
-                      >
-                        + Add Admin
-                      </button>
                     </form>
                   </div>
 
@@ -5252,7 +5793,7 @@ export default function AdminPortal({
           onClick={() => setEditingStudent(null)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
@@ -5352,7 +5893,7 @@ export default function AdminPortal({
           onClick={() => setAddingUserModal(false)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
@@ -6066,7 +6607,7 @@ export default function AdminPortal({
           onClick={() => setViewingLog(null)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between pb-4 border-b border-slate-100">
@@ -6474,7 +7015,7 @@ export default function AdminPortal({
           onClick={() => setAdminProfileModal(null)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             {adminProfileModal === "view" && (
@@ -6858,7 +7399,7 @@ export default function AdminPortal({
           onClick={() => setAddingStaffModal(false)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
@@ -6874,20 +7415,18 @@ export default function AdminPortal({
               </button>
             </div>
             <form onSubmit={handleAddStaff} className="mt-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-[#162338] mb-1.5">
-                    Department
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newStaffDepartment}
-                    onChange={(e) => setNewStaffDepartment(e.target.value)}
-                    placeholder="Facilities & Engineering"
-                    className="w-full h-10 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-800"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-[#162338] mb-1.5">
+                  Department
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newStaffDepartment}
+                  onChange={(e) => setNewStaffDepartment(e.target.value)}
+                  placeholder="Facilities & Engineering"
+                  className="w-full h-10 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-800"
+                />
               </div>
               <div>
                 <label className="block text-xs font-bold text-[#162338] mb-1.5">
@@ -6937,7 +7476,7 @@ export default function AdminPortal({
                   compact
                   value={newStaffSpecialty}
                   onChange={setNewStaffSpecialty}
-                  options={STAFF_SPECIALTIES}
+                  options={allSpecialtyOptions}
                 />
               </div>
               <div className="pt-2 flex justify-end gap-2">
@@ -6967,7 +7506,7 @@ export default function AdminPortal({
           onClick={() => setRejectingRequest(null)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-bold text-[#162338]">
@@ -7126,7 +7665,7 @@ export default function AdminPortal({
           onClick={() => setAssigningRequest(null)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-bold text-[#162338]">
@@ -7135,6 +7674,27 @@ export default function AdminPortal({
             <p className="text-xs text-slate-500 mt-1">
               {assigningRequest.id} · {assigningRequest.title}
             </p>
+            {assigningRequest.category && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <span className="rounded-md border border-[#d4a843]/40 bg-[#d4a843]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#162338]">
+                  Category: {assigningRequest.category}
+                </span>
+                {(() => {
+                  const rec = getRecommendedStaffForRequest(assigningRequest);
+                  if (!rec) return null;
+                  const recMatches = doesSpecialtyMatchCategory(
+                    rec.specialty,
+                    assigningRequest.category
+                  );
+                  if (!recMatches) return null;
+                  return (
+                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      Auto-matched: {rec.name} ({rec.specialty})
+                    </span>
+                  );
+                })()}
+              </div>
+            )}
             <form
               onSubmit={handleConfirmTaskAssignment}
               className="mt-4 space-y-4"
@@ -7145,15 +7705,48 @@ export default function AdminPortal({
                 </p>
               )}
               <div>
-                <label className="block text-xs font-bold text-[#162338] mb-1.5">
-                  Select Maintenance Personnel
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-bold text-[#162338]">
+                    Select Maintenance Personnel
+                  </label>
+                  {assignStaffDraft && (() => {
+                    const chosen = staffList.find(
+                      (s) => s.name === assignStaffDraft
+                    );
+                    if (!chosen) return null;
+                    return (
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {chosen.specialty} ·{" "}
+                        {staffWorkloadMap.get(chosen.name) ?? 0} active
+                      </span>
+                    );
+                  })()}
+                </div>
                 <CustomDropdown
                   compact
                   value={assignStaffDraft}
                   onChange={setAssignStaffDraft}
-                  options={staffList
+                  options={[...staffList]
                     .filter((s) => s.accountStatus === "Active")
+                    .sort((a, b) => {
+                      const matchA = doesSpecialtyMatchCategory(
+                        a.specialty,
+                        assigningRequest.category
+                      )
+                        ? 0
+                        : 1;
+                      const matchB = doesSpecialtyMatchCategory(
+                        b.specialty,
+                        assigningRequest.category
+                      )
+                        ? 0
+                        : 1;
+                      if (matchA !== matchB) return matchA - matchB;
+                      return (
+                        (staffWorkloadMap.get(a.name) ?? 0) -
+                        (staffWorkloadMap.get(b.name) ?? 0)
+                      );
+                    })
                     .map((s) => s.name)}
                 />
                 {assignStaffDraft &&
@@ -7306,7 +7899,7 @@ export default function AdminPortal({
           onClick={() => setEditingStaff(null)}
         >
           <div
-            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-lg font-bold text-[#162338]">
@@ -7371,6 +7964,22 @@ export default function AdminPortal({
                     })
                   }
                   options={["Available", "On Assignment", "Off Duty"]}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#162338] mb-1">
+                  Specialty
+                </label>
+                <CustomDropdown
+                  compact
+                  value={editingStaff.specialty}
+                  onChange={(v) =>
+                    setEditingStaff({
+                      ...editingStaff,
+                      specialty: v,
+                    })
+                  }
+                  options={allSpecialtyOptions}
                 />
               </div>
               <div className="pt-2 flex justify-end gap-2">

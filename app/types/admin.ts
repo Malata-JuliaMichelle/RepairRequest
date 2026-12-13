@@ -152,15 +152,15 @@ export const INITIAL_STUDENTS: StudentUser[] = [
     submittedRequests: [
       {
         id: "SR-1048",
-        title: "Projector HDMI port loose in Lecture Room 204",
-        location: "Main Building",
+        title: "Projector HDMI port loose in Main AVR Theater",
+        location: "AVR",
         status: "Pending",
         date: "Today, 10:42 AM",
       },
       {
         id: "SR-1039",
         title: "Air conditioning unit rattling noise",
-        location: "Main Building",
+        location: "Function Hall",
         status: "In Progress",
         date: "May 19, 2025",
       },
@@ -191,8 +191,8 @@ export const INITIAL_STUDENTS: StudentUser[] = [
     submittedRequests: [
       {
         id: "SR-1047",
-        title: "Fume hood exhaust fan vibration",
-        location: "Science Building",
+        title: "Ventilation exhaust fan vibration",
+        location: "Dining Hall",
         status: "In Progress",
         date: "Today, 9:26 AM",
       },
@@ -223,8 +223,8 @@ export const INITIAL_STUDENTS: StudentUser[] = [
     submittedRequests: [
       {
         id: "SR-1044",
-        title: "Reading desk lamp flicker on 2nd floor",
-        location: "Library",
+        title: "Studio mirror track & wall sconce flicker",
+        location: "Dance Room",
         status: "Completed",
         date: "May 22, 4:51 PM",
       },
@@ -235,93 +235,93 @@ export const INITIAL_STUDENTS: StudentUser[] = [
 export const INITIAL_LOCATIONS: CampusLocationCard[] = [
   {
     id: "LOC-001",
-    name: "Main Building",
-    subtitle: "Classrooms & Faculty Offices",
+    name: "AVR",
+    subtitle: "Audio-Visual Room & Media Center",
     status: "Active",
-    associatedReports: 2,
-    floors: "4 Floors · 12 Rooms",
-    floorDirectory: [
-      { floor: "1st Floor", rooms: ["Room 101", "Room 102", "Room 103 (Admin Office)"] },
-      { floor: "2nd Floor", rooms: ["Room 201", "Room 204 (Lecture Hall)", "Room 208 (Faculty Room)"] },
-      { floor: "3rd Floor", rooms: ["Room 301", "Room 302", "Room 305 (Computer Lab)"] },
-    ],
-    notesMarkdown:
-      "Primary academic building housing lecture rooms, administrative offices, and computer labs.\n\n- **Coverage:** Full HVAC, electrical, and AV support",
-  },
-  {
-    id: "LOC-002",
-    name: "Science Building",
-    subtitle: "Laboratories & Classrooms",
-    status: "Active",
-    associatedReports: 1,
-    floors: "3 Floors · 9 Rooms",
-    floorDirectory: [
-      { floor: "1st Floor", rooms: ["Lab 101 (Biology)", "Lab 103 (Wet Lab)", "Room 105 (Prep Room)"] },
-      { floor: "2nd Floor", rooms: ["Lab B (Chemistry)", "Lab C (Organic Chem)", "Room 204 (Lecture)"] },
-      { floor: "3rd Floor", rooms: ["Lab 301 (Physics)", "Lab 302 (Optics)", "Room 305 (Seminar)"] },
-    ],
-    notesMarkdown:
-      "Specialized chemistry, physics, and biology laboratories.\n\n- **Safety Priority:** Eyewash stations, fume hoods, and emergency shutoffs inspected weekly",
-  },
-  {
-    id: "LOC-003",
-    name: "Library",
-    subtitle: "Reading Areas & Archives",
-    status: "Active",
-    associatedReports: 2,
-    floors: "3 Floors · 9 Rooms",
-    floorDirectory: [
-      { floor: "1st Floor", rooms: ["Study Commons", "Circulation Desk", "Periodicals Room"] },
-      { floor: "2nd Floor", rooms: ["East Study Area", "Study Carrel L2-14", "Digital Research Room"] },
-      { floor: "3rd Floor", rooms: ["Quiet Study Pod", "University Archives", "Conference Room 3A"] },
-    ],
-    notesMarkdown:
-      "Quiet study zones, digital research terminals, and archive storage.\n\n- **Recent focus:** Ceiling waterproofing and study desk power outlets",
-  },
-  {
-    id: "LOC-004",
-    name: "Gymnasium",
-    subtitle: "Court & Equipment Rooms",
-    status: "Active",
-    associatedReports: 1,
-    floors: "3 Floors · 9 Rooms",
-    floorDirectory: [
-      { floor: "1st Floor", rooms: ["Main Arena", "Locker Room", "Equipment Storage"] },
-      { floor: "2nd Floor", rooms: ["Upper Bleachers", "Fitness Studio 201", "Coaching Office 202"] },
-      { floor: "3rd Floor", rooms: ["Press Box", "AV Control Booth", "Viewing Gallery"] },
-    ],
-    notesMarkdown:
-      "Indoor sports complex, bleachers, scoreboard electronics, and shower plumbing.",
-  },
-  {
-    id: "LOC-005",
-    name: "Cafeteria",
-    subtitle: "Dining Hall & Kitchen",
-    status: "Active",
-    associatedReports: 1,
-    floors: "3 Floors · 9 Rooms",
-    floorDirectory: [
-      { floor: "1st Floor", rooms: ["Main Dining Hall", "Kitchen Wing", "Cold Storage Room"] },
-      { floor: "2nd Floor", rooms: ["Mezzanine Dining", "Faculty Lounge", "Utility & Dish Room"] },
-      { floor: "3rd Floor", rooms: ["Roof Terrace", "Mechanical Penthouse", "Supply Room 301"] },
-    ],
-    notesMarkdown:
-      "Main student dining area, commercial kitchen refrigeration, and seating fixtures.",
-  },
-  {
-    id: "LOC-006",
-    name: "Old Annex",
-    subtitle: "Rooms 1–12",
-    status: "Disabled",
     associatedReports: 0,
     floors: "3 Floors · 9 Rooms",
     floorDirectory: [
-      { floor: "1st Floor", rooms: ["Room 101", "Room 102", "Room 103"] },
-      { floor: "2nd Floor", rooms: ["Room 201", "Room 202", "Room 203"] },
-      { floor: "3rd Floor", rooms: ["Room 301", "Room 302", "Room 303"] },
+      { floor: "1st Floor", rooms: ["Main AVR Theater", "Lobby & Briefing Area", "AV Equipment Desk"] },
+      { floor: "2nd Floor", rooms: ["Control Booth", "Projection Room 201", "Editing Suite 202"] },
+      { floor: "3rd Floor", rooms: ["Recording Studio 301", "Media Archive 302", "Tech Storage 303"] },
     ],
     notesMarkdown:
-      "> Temporarily closed for structural retrofitting during Academic Year 2026–2027.",
+      "Audio-visual presentation hall, projector systems, acoustic paneling, and sound mixer booths.\n\n- **Coverage:** Full AV, electrical, and HVAC support",
+  },
+  {
+    id: "LOC-002",
+    name: "Field",
+    subtitle: "Campus Athletic Field & Grounds",
+    status: "Active",
+    associatedReports: 0,
+    floors: "3 Zones · 9 Areas",
+    floorDirectory: [
+      { floor: "1st Zone (North)", rooms: ["North Bleachers", "Track Oval Lane 1–4", "Field Lighting Tower A"] },
+      { floor: "2nd Zone (Center)", rooms: ["Main Pitch Turf", "Dugout & Bench Area", "Scoreboard & PA Post"] },
+      { floor: "3rd Zone (South)", rooms: ["South Bleachers", "Grounds Storage Shed", "Perimeter Gate & Drainage"] },
+    ],
+    notesMarkdown:
+      "Outdoor athletic field, track oval, floodlights, bleachers, and grounds drainage.",
+  },
+  {
+    id: "LOC-003",
+    name: "Function Hall",
+    subtitle: "University Events & Conferences",
+    status: "Active",
+    associatedReports: 0,
+    floors: "3 Floors · 9 Rooms",
+    floorDirectory: [
+      { floor: "1st Floor", rooms: ["Grand Function Hall", "Reception Foyer", "Catering Prep Room"] },
+      { floor: "2nd Floor", rooms: ["Mezzanine Balcony", "VIP Holding Room 201", "Sound & Lighting Booth"] },
+      { floor: "3rd Floor", rooms: ["Banquet Storage 301", "Conference Room 302", "Mechanical Room 303"] },
+    ],
+    notesMarkdown:
+      "Multi-purpose university hall for assemblies, seminars, and formal campus events.\n\n- **Coverage:** Stage lighting, HVAC, and movable partition maintenance",
+  },
+  {
+    id: "LOC-004",
+    name: "Dining Hall",
+    subtitle: "Student & Faculty Dining",
+    status: "Active",
+    associatedReports: 0,
+    floors: "3 Floors · 9 Rooms",
+    floorDirectory: [
+      { floor: "1st Floor", rooms: ["Main Dining Hall", "Kitchen & Serving Line", "Cold Storage Room"] },
+      { floor: "2nd Floor", rooms: ["Mezzanine Dining", "Faculty Dining Room", "Dishwashing & Utility"] },
+      { floor: "3rd Floor", rooms: ["Dry Pantry 301", "Exhaust & HVAC Deck", "Staff Locker Room 303"] },
+    ],
+    notesMarkdown:
+      "Main campus dining hall, commercial kitchen refrigeration, plumbing, and seating fixtures.",
+  },
+  {
+    id: "LOC-005",
+    name: "Dance Room",
+    subtitle: "Performing Arts & Rehearsal Studio",
+    status: "Active",
+    associatedReports: 0,
+    floors: "3 Floors · 9 Rooms",
+    floorDirectory: [
+      { floor: "1st Floor", rooms: ["Main Dance Studio", "Mirror Wall & Barre Bay", "Sound Console Corner"] },
+      { floor: "2nd Floor", rooms: ["Rehearsal Room 201", "Costume & Props Room", "Dressing Room 202"] },
+      { floor: "3rd Floor", rooms: ["Studio 301", "Choreography Office", "Equipment & Mat Storage"] },
+    ],
+    notesMarkdown:
+      "Sprung wood flooring, full-length mirrors, studio audio systems, and ventilation.",
+  },
+  {
+    id: "LOC-006",
+    name: "Campus Gymnasium",
+    subtitle: "Indoor Court & Sports Complex",
+    status: "Active",
+    associatedReports: 0,
+    floors: "3 Floors · 9 Rooms",
+    floorDirectory: [
+      { floor: "1st Floor", rooms: ["Main Basketball Court", "Locker & Shower Rooms", "Sports Equipment Room"] },
+      { floor: "2nd Floor", rooms: ["Upper Bleachers", "Fitness Studio 201", "Athletics Office 202"] },
+      { floor: "3rd Floor", rooms: ["Press & Scoreboard Box", "AV Control Booth", "Viewing Gallery"] },
+    ],
+    notesMarkdown:
+      "Indoor sports complex, bleachers, scoreboard electronics, court flooring, and shower plumbing.",
   },
 ];
 
@@ -569,7 +569,7 @@ export const INITIAL_ACTIVITY_LOGS: ActivityLogEntry[] = [
     actor: "Angela Cruz",
     dateTime: "Today, 10:42 AM",
     detailsMarkdown:
-      "Student **Angela Cruz** submitted repair request `SR-1048` for **Main Building**.\n\n- **Issue:** Projector HDMI wall plate loose in Room 204\n- **Initial Status:** `Pending`",
+      "Student **Angela Cruz** submitted repair request `SR-1048` for **AVR**.\n\n- **Issue:** Projector HDMI wall plate loose in Main AVR Theater\n- **Initial Status:** `Pending`",
   },
   {
     id: "LOG-002",
@@ -578,7 +578,7 @@ export const INITIAL_ACTIVITY_LOGS: ActivityLogEntry[] = [
     actor: "Admin Maria Lopez",
     dateTime: "Today, 9:26 AM",
     detailsMarkdown:
-      "Administrator **Maria Lopez** assigned technician **Pedro Reyes** to inspect `SR-1047` in **Science Building**.",
+      "Administrator **Maria Lopez** assigned technician **Pedro Reyes** to inspect `SR-1047` in **AVR**.",
   },
   {
     id: "LOG-003",
@@ -596,16 +596,16 @@ export const INITIAL_ACTIVITY_LOGS: ActivityLogEntry[] = [
     actor: "Admin Maria Lopez",
     dateTime: "May 22, 4:51 PM",
     detailsMarkdown:
-      "Technician **Carlos Tan** completed electrical ballast replacement for `SR-1044` in **Library**.",
+      "Technician **Carlos Tan** completed electrical ballast replacement for `SR-1044` in **Dance Room**.",
   },
   {
     id: "LOG-005",
-    title: "New location added: Science Annex",
+    title: "New location added: Campus Gymnasium",
     category: "System",
     actor: "Admin Maria Lopez",
     dateTime: "May 22, 11:08 AM",
     detailsMarkdown:
-      "Added campus location coverage for **Science Annex** rooms and laboratory wing.",
+      "Added campus location coverage for **Campus Gymnasium** court, bleachers, and locker rooms.",
   },
   {
     id: "LOG-006",
@@ -621,8 +621,8 @@ export const INITIAL_ACTIVITY_LOGS: ActivityLogEntry[] = [
 export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
   {
     id: "SR-1048",
-    title: "Projector HDMI port loose in Lecture Room 204",
-    location: "Main Building · 2nd Floor, Room 204",
+    title: "Projector HDMI port loose in Main AVR Theater",
+    location: "AVR · 1st Floor, Main AVR Theater",
     reporter: "Angela Cruz",
     reporterEmail: "angela.cruz@students.edu",
     assignedStaff: "Unassigned",
@@ -632,14 +632,14 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Dec 11, 10:42 AM",
     submittedDateIso: "2026-12-11",
     targetCompletionDate: "2026-12-14",
-    attachment: "projector-hdmi-room204.jpg",
+    attachment: "projector-hdmi-avr.jpg",
     descriptionMarkdown:
-      "The HDMI wall connector in `Room 204` disconnects whenever a laptop cable is moved.\n\n- **Impact:** Delays slide presentations during morning lectures\n- **Requested action:** Replace HDMI keystone jack",
+      "The HDMI wall connector in `Main AVR Theater` disconnects whenever a laptop cable is moved.\n\n- **Impact:** Delays slide presentations during morning briefings\n- **Requested action:** Replace HDMI keystone jack",
   },
   {
     id: "SR-1047",
-    title: "Fume hood exhaust fan vibration in Lab B",
-    location: "Science Building · 2nd Floor, Lab B",
+    title: "Kitchen exhaust fan vibration",
+    location: "Dining Hall · 1st Floor, Kitchen & Serving Line",
     reporter: "Sofia Mendoza",
     reporterEmail: "sofia.m@students.edu",
     assignedStaff: "Pedro Reyes",
@@ -649,14 +649,14 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Dec 09, 9:26 AM",
     submittedDateIso: "2026-12-09",
     targetCompletionDate: "2026-12-10",
-    attachment: "fume-hood-lab-b.jpg",
+    attachment: "dining-exhaust-fan.jpg",
     descriptionMarkdown:
-      "Loud mechanical vibration coming from **Fume Hood #2** in Chemistry Lab B.\n\n- **Assigned to:** `Pedro Reyes`\n- **Safety note:** Lab instructor cordoned off station #2 until fan bearing is replaced",
+      "Loud mechanical vibration coming from **Exhaust Hood #2** in the Dining Hall kitchen.\n\n- **Assigned to:** `Pedro Reyes`\n- **Safety note:** Kitchen staff shut down hood #2 until fan bearing is replaced",
   },
   {
     id: "SR-1046",
-    title: "Air conditioning compressor tripping in Room 302",
-    location: "Main Building · 3rd Floor, Room 302",
+    title: "Air conditioning compressor tripping in Grand Function Hall",
+    location: "Function Hall · 1st Floor, Grand Function Hall",
     reporter: "Mark Villanueva",
     reporterEmail: "mark.v@students.edu",
     assignedStaff: "Unassigned",
@@ -666,14 +666,14 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Dec 10, 2:15 PM",
     submittedDateIso: "2026-12-10",
     targetCompletionDate: "2026-12-13",
-    attachment: "ac-compressor-room302.jpg",
+    attachment: "ac-compressor-function-hall.jpg",
     descriptionMarkdown:
       "Split-type AC unit shuts off every 10 minutes with breaker trip.\n\n- **Approved for dispatch:** Ready for HVAC technician assignment",
   },
   {
     id: "SR-1045",
     title: "Locker room shower valve leak",
-    location: "Gymnasium · 1st Floor, Locker Room",
+    location: "Campus Gymnasium · 1st Floor, Locker & Shower Rooms",
     reporter: "Nico Lim",
     reporterEmail: "nico.lim@students.edu",
     assignedStaff: "Ramon Diaz",
@@ -685,12 +685,12 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     targetCompletionDate: "2026-12-09",
     attachment: "gym-shower-valve.jpg",
     descriptionMarkdown:
-      "Continuous hot-water drip on shower stall #4 in the men's locker room.",
+      "Continuous hot-water drip on shower stall #4 in the Campus Gymnasium locker room.",
   },
   {
     id: "SR-1044",
-    title: "Reading desk lamp flicker on 2nd floor",
-    location: "Library · 2nd Floor, Study Carrel L2-14",
+    title: "Studio mirror wall sconce flicker",
+    location: "Dance Room · 1st Floor, Main Dance Studio",
     reporter: "Leah Ramos",
     reporterEmail: "leah.ramos@students.edu",
     assignedStaff: "Carlos Tan",
@@ -701,31 +701,31 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedDateIso: "2026-11-22",
     targetCompletionDate: "2026-11-25",
     completedAtIso: "2026-11-24",
-    attachment: "library-desk-lamp.jpg",
+    attachment: "dance-room-lighting.jpg",
     descriptionMarkdown:
-      "LED driver replaced on study carrel `L2-14` and tested under load.",
+      "LED driver replaced on studio sconce in `Main Dance Studio` and tested under load.",
   },
   {
     id: "SR-1043",
-    title: "Cafeteria grease trap cover loose",
-    location: "Cafeteria · 1st Floor, Kitchen Wing",
+    title: "Field floodlight tower A ballast loose",
+    location: "Field · 1st Zone (North), Field Lighting Tower A",
     reporter: "Angela Cruz",
     reporterEmail: "angela.cruz@students.edu",
     assignedStaff: "Nestor Bautista",
     status: "On Hold",
     priority: "Medium",
-    category: "Plumbing & Structural",
+    category: "Safety & Lighting",
     submittedAt: "Nov 28, 1:10 PM",
     submittedDateIso: "2026-11-28",
     targetCompletionDate: "2026-12-15",
-    attachment: "cafeteria-drain-cover.jpg",
+    attachment: "field-lighting-tower.jpg",
     descriptionMarkdown:
-      "Awaiting custom stainless steel gasket delivery from supplier.",
+      "Awaiting replacement weatherproof floodlight ballast delivery from supplier.",
   },
   {
     id: "SR-1042",
-    title: "Personal laptop charger missing in Study Commons",
-    location: "Library · 1st Floor, Study Commons",
+    title: "Personal laptop charger missing in Reception Foyer",
+    location: "Function Hall · 1st Floor, Reception Foyer",
     reporter: "Nico Lim",
     reporterEmail: "nico.lim@students.edu",
     assignedStaff: "Unassigned",
@@ -736,7 +736,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedDateIso: "2026-11-18",
     rejectionReason:
       "Lost personal belongings should be reported to Campus Security Lost & Found rather than Facilities Repair.",
-    attachment: "study-commons-desk.jpg",
+    attachment: "function-hall-foyer.jpg",
     descriptionMarkdown:
       "Reported missing personal charger at table C-02; redirected to Campus Security.",
   },
@@ -748,7 +748,7 @@ export const INITIAL_ADMIN_NOTIFICATIONS: AdminNotification[] = [
     requestId: "SR-1048",
     title: "New Repair Request Submitted",
     message:
-      "Angela Cruz submitted SR-1048 (Projector HDMI port loose in Lecture Room 204).",
+      "Angela Cruz submitted SR-1048 (Projector HDMI port loose in Main AVR Theater).",
     type: "submitted",
     timestamp: "Today, 10:42 AM",
     read: false,
@@ -758,7 +758,7 @@ export const INITIAL_ADMIN_NOTIFICATIONS: AdminNotification[] = [
     requestId: "SR-1047",
     title: "Overdue Target Date Alert",
     message:
-      "SR-1047 (Fume hood exhaust fan vibration in Lab B) passed its target completion date (2026-12-10).",
+      "SR-1047 (Kitchen exhaust fan vibration) passed its target completion date (2026-12-10).",
     type: "overdue",
     timestamp: "Today, 8:00 AM",
     read: false,
@@ -778,7 +778,7 @@ export const INITIAL_ADMIN_NOTIFICATIONS: AdminNotification[] = [
     requestId: "SR-1044",
     title: "Repair Marked Completed",
     message:
-      "Carlos Tan completed SR-1044 (Reading desk lamp flicker on 2nd floor).",
+      "Carlos Tan completed SR-1044 (Studio mirror wall sconce flicker).",
     type: "completed",
     timestamp: "Nov 24, 4:51 PM",
     read: true,
