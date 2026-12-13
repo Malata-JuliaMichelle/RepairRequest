@@ -299,10 +299,11 @@ export default function CrewPortal({
     scope: string,
     signature: string
   ): { allowed: boolean; key: string } => {
-    const cycle = actionCycleRef.current;
-    const key = createIdempotencyKey(scope, signature, cycle);
-    if (processedKeysRef.current.has(key)) {
-      return { allowed: false, key };
+    let cycle = actionCycleRef.current;
+    let key = createIdempotencyKey(scope, signature, cycle);
+    while (processedKeysRef.current.has(key)) {
+      cycle += 1;
+      key = createIdempotencyKey(scope, signature, cycle);
     }
     processedKeysRef.current.add(key);
     actionCycleRef.current = cycle + 1;
@@ -395,7 +396,7 @@ export default function CrewPortal({
                 priority: r.priority,
                 category: r.category || existing?.category || "General Maintenance",
                 attachment: r.attachment ?? existing?.attachment,
-                attachmentUrl: existing?.attachmentUrl ?? r.attachmentUrl,
+                attachmentUrl: r.attachmentUrl ?? existing?.attachmentUrl,
                 descriptionMarkdown: r.descriptionMarkdown,
                 technicianNotesMarkdown:
                   r.technicianNotesMarkdown ??
@@ -592,9 +593,15 @@ export default function CrewPortal({
 
   // Accept Assignment
   const handleAcceptAssignment = (req: CrewRepairRequest) => {
-    if (req.assignedTo !== profile.name && req.assignedToId !== profile.universityId) {
+    const sameName =
+      req.assignedTo.trim().toLowerCase() === profile.name.trim().toLowerCase();
+    const sameId =
+      Boolean(profile.universityId) &&
+      req.assignedToId === profile.universityId;
+    if (!sameName && !sameId) {
       return;
     }
+    if (req.acceptedByStaff) return;
     const { allowed, key } = registerIdempotentAction(
       "accept-assignment",
       `${req.id}|accept`
@@ -621,7 +628,7 @@ export default function CrewPortal({
     syncCrossPortal(
       updated,
       `Assignment Accepted: ${req.id}`,
-      `${profile.name} (${profile.universityId}) accepted assignment ${req.id}.`,
+      `${profile.name} accepted assignment ${req.id}.`,
       "status",
       `Staff accepted assignment ${req.id}`,
       "Status update",
@@ -1455,19 +1462,7 @@ export default function CrewPortal({
         </header>
 
         {/* ==================== SCROLLABLE MAIN VIEWPORT ==================== */}
-        <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden bg-[#f4f7fb]">
-          <Image
-            src="/campus-bg.jpg"
-            alt="JDJS University Campus Background"
-            fill
-            sizes="100vw"
-            className="object-cover object-center opacity-95 pointer-events-none select-none"
-          />
-          <div
-            className="absolute inset-0 bg-white/40 backdrop-blur-[1.5px] pointer-events-none"
-            aria-hidden="true"
-          />
-
+        <div className="jdjs-portal-viewport relative flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
           <main
             ref={mainScrollRef}
             className="relative z-10 flex-1 overflow-y-auto p-6 sm:p-8"

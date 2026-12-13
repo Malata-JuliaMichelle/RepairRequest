@@ -804,7 +804,7 @@ export default function AdminPortal({
               rejectionReason: r.rejectionReason,
               archived: r.archived,
               attachment: r.attachment ?? existing?.attachment,
-              attachmentUrl: existing?.attachmentUrl ?? r.attachmentUrl,
+              attachmentUrl: r.attachmentUrl ?? existing?.attachmentUrl,
               descriptionMarkdown: r.descriptionMarkdown,
               completionReport: r.completionReport
                 ? {
@@ -3038,18 +3038,7 @@ export default function AdminPortal({
         </header>
 
         {/* ==================== SCROLLABLE MAIN VIEWPORT ==================== */}
-        <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden bg-[#f4f7fb]">
-          <Image
-            src="/campus-bg.jpg"
-            alt="JDJS University Campus Background"
-            fill
-            sizes="100vw"
-            className="object-cover object-center opacity-95 pointer-events-none select-none"
-          />
-          <div
-            className="absolute inset-0 bg-white/40 backdrop-blur-[1.5px] pointer-events-none"
-            aria-hidden="true"
-          />
+        <div className="jdjs-portal-viewport relative flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
           <main
             ref={mainScrollRef}
             className="relative z-10 flex-1 overflow-y-auto scroll-smooth p-6 sm:p-8"

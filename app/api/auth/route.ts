@@ -251,11 +251,15 @@ async function upsertUserByEmail(
   }
 ) {
   const normalized = email.trim().toLowerCase();
-  const { data: existing } = await supabase
+  const { data: existing, error: selectError } = await supabase
     .from("users")
     .select("id, role, admin_role, name, password_hash")
     .ilike("email", normalized)
     .maybeSingle();
+
+  if (selectError) {
+    throw selectError;
+  }
 
   const hashedPassword =
     fields.passwordHash !== undefined
@@ -365,6 +369,7 @@ export async function POST(request: Request) {
 
   const fingerprint = `${action}:${normalizedEmail}`;
   const useIdempotencyCache =
+    action !== "login" &&
     action !== "send-signup-code" &&
     action !== "signup" &&
     action !== "forgot-password" &&
@@ -799,10 +804,17 @@ export async function POST(request: Request) {
         );
 
         if (jdjsResult.ok) {
-          await upsertUserByEmail(supabase, normalizedEmail, {
-            name: jdjsResult.admin.displayName,
-            role: "admin",
-          });
+          try {
+            await upsertUserByEmail(supabase, normalizedEmail, {
+              name: jdjsResult.admin.displayName,
+              role: "admin",
+            });
+          } catch (syncErr) {
+            console.warn(
+              "[JDJS Auth] Local Supabase user sync failed; continuing with JDJS session:",
+              syncErr
+            );
+          }
           pendingJdjsCookie = {
             token: jdjsResult.accessToken,
             maxAge: jdjsResult.expiresIn,
@@ -826,11 +838,15 @@ export async function POST(request: Request) {
           };
         } else {
           // Allow local Supabase auth for Student/Staff, or for Admin when JDJS maintenance site is not yet registered (UNKNOWN_SITE / AUTH_UNAVAILABLE)
-          const { data: localUser } = await supabase
+          const { data: localUser, error: localUserError } = await supabase
             .from("users")
             .select("id, password_hash, role, admin_role, name")
             .ilike("email", normalizedEmail)
             .maybeSingle();
+
+          if (localUserError) {
+            throw localUserError;
+          }
 
           const canFallbackLocal =
             jdjsResult.code === "UNKNOWN_SITE" ||

@@ -354,7 +354,7 @@ export default function RepairPortal({
               submittedAt: r.submittedDateIso || r.submittedAt,
               description: r.descriptionMarkdown,
               attachment: r.attachment ?? existing?.attachment,
-              attachmentUrl: existing?.attachmentUrl ?? r.attachmentUrl,
+              attachmentUrl: r.attachmentUrl ?? existing?.attachmentUrl,
               status: r.status,
               priority: r.priority,
               category: r.category,
@@ -597,6 +597,7 @@ export default function RepairPortal({
           location: reportLocation,
           description: trimmedDesc,
           attachment: reportAttachment || undefined,
+          attachmentUrl: reportAttachmentUrl || undefined,
           priority: reportPriority,
           category: reportCategory,
           reporterName: trimmedReporterName,
@@ -614,7 +615,13 @@ export default function RepairPortal({
       recordProcessedKey(key);
 
       const nextNum = reports.length + 1;
-      const newReportId = `REP-2026-${String(nextNum).padStart(3, "0")}`;
+      const newReportId =
+        (typeof data.reportId === "string" && data.reportId) ||
+        `REP-2026-${String(nextNum).padStart(3, "0")}`;
+      const resolvedAttachmentUrl =
+        (typeof data.attachmentUrl === "string" && data.attachmentUrl) ||
+        reportAttachmentUrl ||
+        undefined;
       const todayIso = new Date().toISOString().slice(0, 10);
 
       const newReport: ReportItem = {
@@ -624,7 +631,7 @@ export default function RepairPortal({
         submittedAt: todayIso,
         description: trimmedDesc,
         attachment: reportAttachment || undefined,
-        attachmentUrl: reportAttachmentUrl || undefined,
+        attachmentUrl: resolvedAttachmentUrl,
         status: "Pending",
         priority: reportPriority,
         category: reportCategory,
@@ -660,7 +667,7 @@ export default function RepairPortal({
             priority: reportPriority,
             submittedAt: todayIso,
             attachment: reportAttachment || undefined,
-            attachmentUrl: reportAttachmentUrl || undefined,
+            attachmentUrl: resolvedAttachmentUrl,
             descriptionMarkdown: trimmedDesc,
           };
           localStorage.setItem(
@@ -1557,19 +1564,8 @@ export default function RepairPortal({
           </div>
         </header>
 
-        {/* Scrollable Main Content Viewport with Campus Photo & White Blur Overlay */}
-        <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden bg-[#f4f7fb]">
-          <Image
-            src="/campus-bg.jpg"
-            alt="JDJS University Campus Background"
-            fill
-            sizes="100vw"
-            className="object-cover object-center opacity-95 pointer-events-none select-none"
-          />
-          <div
-            className="absolute inset-0 bg-white/40 backdrop-blur-[1.5px] pointer-events-none"
-            aria-hidden="true"
-          />
+        {/* Scrollable Main Content Viewport with Clean White Background */}
+        <div className="jdjs-portal-viewport relative flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
           <main
             ref={mainScrollRef}
             className="relative z-10 flex-1 overflow-y-auto scroll-smooth p-5 sm:p-8"
@@ -3171,6 +3167,23 @@ export default function RepairPortal({
                           "Attachment Image Updated",
                           `Bound ${file.name} to ${selectedReport.id}`
                         );
+                        void fetch("/api/reports", {
+                          method: "POST",
+                          headers: {
+                            "Content-Type": "application/json",
+                            "Idempotency-Key": createIdempotencyKey(
+                              "sync-photo",
+                              `${selectedReport.id}|${file.name}`,
+                              Date.now()
+                            ),
+                          },
+                          body: JSON.stringify({
+                            action: "sync-report",
+                            reportId: selectedReport.id,
+                            attachment: file.name,
+                            attachmentUrl: dataUrl,
+                          }),
+                        }).catch(() => {});
                       }
                     };
                     reader.readAsDataURL(file);

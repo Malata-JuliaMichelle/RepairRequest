@@ -39,7 +39,7 @@ export function getJdjsBaseUrl(): string | null {
   if (!raw) return null;
   try {
     const parsed = new URL(raw);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    if (parsed.protocol !== "https:") {
       return null;
     }
     return parsed.origin;
@@ -58,25 +58,27 @@ export async function signInMaintenanceAdmin(
       ok: false,
       status: 503,
       code: "AUTH_UNAVAILABLE",
-      error: "JDJS_BASE_URL is not configured on the server.",
+      error: "JDJS_BASE_URL must be configured as a valid HTTPS origin.",
     };
   }
 
+  const endpoint = `/api/connected-sites/${MAINTENANCE_SITE_KEY}/auth`;
+
   try {
-    const response = await fetch(
-      new URL(`/api/connected-sites/${MAINTENANCE_SITE_KEY}/auth`, baseUrl),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({ email, password }),
-        cache: "no-store",
-        redirect: "error",
-        signal: AbortSignal.timeout(8000),
-      }
-    );
+    const response = await fetch(new URL(endpoint, baseUrl), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        email: email.trim().toLowerCase(),
+        password,
+      }),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
 
     const data = (await response.json().catch(() => null)) as {
       admin?: Partial<JdjsConnectedAdmin>;
@@ -87,10 +89,17 @@ export async function signInMaintenanceAdmin(
     } | null;
 
     if (response.status !== 200 || !data) {
+      const code =
+        typeof data?.code === "string" ? data.code : "AUTH_UNAVAILABLE";
+      console.warn("[JDJS Auth] Sign-in failed", {
+        endpoint,
+        status: response.status || 503,
+        code,
+      });
       return {
         ok: false,
         status: response.status || 503,
-        code: typeof data?.code === "string" ? data.code : "AUTH_UNAVAILABLE",
+        code,
         error:
           typeof data?.error === "string"
             ? data.error
@@ -100,11 +109,21 @@ export async function signInMaintenanceAdmin(
 
     const admin = data.admin;
     if (
-      admin?.site !== MAINTENANCE_SITE_KEY ||
-      admin.role !== "admin" ||
+      admin?.role !== "admin" ||
+      admin.site !== MAINTENANCE_SITE_KEY ||
       typeof admin.id !== "string" ||
-      typeof data.accessToken !== "string"
+      !admin.id ||
+      typeof admin.displayName !== "string" ||
+      typeof data.accessToken !== "string" ||
+      !data.accessToken ||
+      !Number.isInteger(data.expiresIn) ||
+      (data.expiresIn as number) <= 0
     ) {
+      console.warn("[JDJS Auth] Invalid sign-in response payload", {
+        endpoint,
+        status: 403,
+        code: "SITE_ACCESS_DENIED",
+      });
       return {
         ok: false,
         status: 403,
@@ -117,20 +136,19 @@ export async function signInMaintenanceAdmin(
       ok: true,
       admin: {
         id: admin.id,
-        displayName:
-          typeof admin.displayName === "string" && admin.displayName.trim()
-            ? admin.displayName
-            : email,
+        displayName: admin.displayName.trim() || email.trim().toLowerCase(),
         role: "admin",
         site: MAINTENANCE_SITE_KEY,
       },
       accessToken: data.accessToken,
-      expiresIn:
-        typeof data.expiresIn === "number" && data.expiresIn > 0
-          ? data.expiresIn
-          : 3600,
+      expiresIn: data.expiresIn as number,
     };
   } catch {
+    console.warn("[JDJS Auth] Sign-in request failed", {
+      endpoint,
+      status: 503,
+      code: "AUTH_UNAVAILABLE",
+    });
     return {
       ok: false,
       status: 503,

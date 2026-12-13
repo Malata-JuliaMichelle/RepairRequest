@@ -1,4 +1,9 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import {
+  getMaintenanceAdmin,
+  JDJS_ADMIN_COOKIE_NAME,
+} from "@/lib/jdjs/connected-site";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
 const IDEMPOTENCY_TTL_MS = 15 * 60 * 1000;
@@ -14,6 +19,70 @@ const REPORT_STATUSES = [
 ] as const;
 
 const REPORT_PRIORITIES = ["Low", "Medium", "High", "Urgent"] as const;
+const PHOTO_BUCKET = "repair-photos";
+
+async function uploadPhotoToStorage(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  folder: string,
+  fileName: string,
+  rawUrl?: string | null
+): Promise<string | null> {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+
+  if (
+    (trimmed.startsWith("https://") ||
+      trimmed.startsWith("http://") ||
+      trimmed.startsWith("/")) &&
+    trimmed.length <= 500
+  ) {
+    return trimmed;
+  }
+
+  const dataMatch = /^data:([^;]+);base64,(.+)$/i.exec(trimmed);
+  if (!dataMatch) {
+    return trimmed.length <= 500 ? trimmed : null;
+  }
+
+  try {
+    const contentType = dataMatch[1].trim() || "image/jpeg";
+    const buffer = Buffer.from(dataMatch[2], "base64");
+
+    const { data: bucketData } = await supabase.storage.getBucket(PHOTO_BUCKET);
+    if (!bucketData) {
+      await supabase.storage.createBucket(PHOTO_BUCKET, {
+        public: true,
+        fileSizeLimit: 10 * 1024 * 1024,
+      });
+    }
+
+    const safeBase = (fileName || "photo.jpg")
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .slice(-80);
+    const storagePath = `${folder}/${Date.now()}-${safeBase}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(PHOTO_BUCKET)
+      .upload(storagePath, buffer, {
+        contentType,
+        upsert: true,
+      });
+
+    if (uploadError) {
+      console.warn("[Storage] Failed to upload photo:", uploadError.message);
+      return null;
+    }
+
+    const { data: pub } = supabase.storage
+      .from(PHOTO_BUCKET)
+      .getPublicUrl(storagePath);
+
+    return pub?.publicUrl && pub.publicUrl.length <= 500 ? pub.publicUrl : null;
+  } catch (err) {
+    console.warn("[Storage] Unexpected photo upload error:", err);
+    return null;
+  }
+}
 
 function jsonResponse(
   body: Record<string, unknown>,
@@ -160,10 +229,12 @@ export async function GET() {
     >();
     for (const att of attachmentsRows ?? []) {
       const rid = att.report_id as string;
-      if (!attachmentByReport.has(rid)) {
+      const existing = attachmentByReport.get(rid);
+      const fileUrl = (att.file_url as string | null) ?? undefined;
+      if (!existing || (!existing.fileUrl && fileUrl)) {
         attachmentByReport.set(rid, {
           fileName: att.file_name as string,
-          fileUrl: (att.file_url as string | null) ?? undefined,
+          fileUrl,
         });
       }
     }
@@ -417,6 +488,7 @@ export async function POST(request: Request) {
     roomNumber?: string;
     description?: string;
     attachment?: string;
+    attachmentUrl?: string;
     priority?: string;
     category?: string;
     reportId?: string;
@@ -465,6 +537,25 @@ export async function POST(request: Request) {
   }
 
   const action = body.action ?? "create-report";
+  if (action === "sync-report") {
+    const cookieStore = await cookies();
+    const jdjsToken = cookieStore.get(JDJS_ADMIN_COOKIE_NAME)?.value;
+    if (jdjsToken) {
+      const jdjsAdmin = await getMaintenanceAdmin(jdjsToken);
+      if (!jdjsAdmin) {
+        const res = NextResponse.json(
+          {
+            ok: false,
+            code: "SITE_ACCESS_DENIED",
+            error: "JDJS administrator session is expired or revoked.",
+          },
+          { status: 401 }
+        );
+        res.cookies.delete(JDJS_ADMIN_COOKIE_NAME);
+        return res;
+      }
+    }
+  }
   const skipIdempotency = action === "sync-report";
   const fingerprint = JSON.stringify({
     action,
@@ -598,10 +689,20 @@ export async function POST(request: Request) {
 
           if (insertError) throw insertError;
 
-          if (body.attachment?.trim()) {
+          let storedAttachmentUrl: string | null = null;
+          if (body.attachment?.trim() || body.attachmentUrl?.trim()) {
+            const attachmentName =
+              body.attachment?.trim() || "report-photo.jpg";
+            storedAttachmentUrl = await uploadPhotoToStorage(
+              supabase,
+              reportId,
+              attachmentName,
+              body.attachmentUrl
+            );
             await supabase.from("report_attachments").insert({
               report_id: reportId,
-              file_name: body.attachment.trim(),
+              file_name: attachmentName,
+              file_url: storedAttachmentUrl,
             });
           }
 
@@ -636,6 +737,7 @@ export async function POST(request: Request) {
             ok: true,
             action,
             reportId,
+            attachmentUrl: storedAttachmentUrl ?? undefined,
             submittedAt: new Date().toISOString().slice(0, 10),
           };
         }
@@ -780,6 +882,27 @@ export async function POST(request: Request) {
           if (insErr) throw insErr;
         }
 
+        if (body.attachment !== undefined || body.attachmentUrl !== undefined) {
+          const attachmentName = body.attachment?.trim() || "report-photo.jpg";
+          const storedAttachmentUrl = await uploadPhotoToStorage(
+            supabase,
+            reportId,
+            attachmentName,
+            body.attachmentUrl
+          );
+          if (body.attachment?.trim() || storedAttachmentUrl) {
+            await supabase
+              .from("report_attachments")
+              .delete()
+              .eq("report_id", reportId);
+            await supabase.from("report_attachments").insert({
+              report_id: reportId,
+              file_name: attachmentName,
+              file_url: storedAttachmentUrl,
+            });
+          }
+        }
+
         if (body.assignedStaffName && body.assignedStaffName !== "Unassigned") {
           const { data: staffUser } = await supabase
             .from("users")
@@ -861,13 +984,22 @@ export async function POST(request: Request) {
               .from("completion_photos")
               .delete()
               .eq("completion_report_id", savedComp.id);
-            await supabase.from("completion_photos").insert(
-              cr.afterPhotos.map((p) => ({
+            const uploadedAfterPhotos = await Promise.all(
+              cr.afterPhotos.map(async (p) => ({
                 completion_report_id: savedComp.id as number,
                 file_name: p.name,
-                file_url: p.url && p.url.length < 480 ? p.url : "/campus-bg.jpg",
+                file_url:
+                  (await uploadPhotoToStorage(
+                    supabase,
+                    `${reportId}/completion`,
+                    p.name,
+                    p.url
+                  )) || "/campus-bg.jpg",
               }))
             );
+            await supabase
+              .from("completion_photos")
+              .insert(uploadedAfterPhotos);
           }
         }
 
