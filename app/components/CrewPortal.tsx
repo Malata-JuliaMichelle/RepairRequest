@@ -541,6 +541,8 @@ export default function CrewPortal({
               ? {
                   ...item,
                   status: req.status,
+                  updatesTimeline: req.updatesTimeline,
+                  technicianNotesMarkdown: req.technicianNotesMarkdown,
                   completionReport: req.completionReport,
                   completedAtIso:
                     req.status === "Completed" ? CREW_TODAY_ISO : undefined,
@@ -2347,6 +2349,36 @@ export default function CrewPortal({
                             </button>
                           </div>
                         </div>
+
+                        {req.status === "In Progress" && (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const form = e.currentTarget;
+                              const input = form.elements.namedItem(
+                                `progressNote-${req.id}`
+                              ) as HTMLInputElement | null;
+                              if (input && input.value.trim()) {
+                                handleAddProgressNote(req, input.value);
+                                input.value = "";
+                              }
+                            }}
+                            className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2"
+                          >
+                            <input
+                              type="text"
+                              name={`progressNote-${req.id}`}
+                              placeholder="Send a process note to Admin..."
+                              className="min-w-0 flex-1 h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 focus:border-[#162338] focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              className="shrink-0 h-9 rounded-lg bg-[#162338] hover:bg-[#1f314d] px-3.5 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              Send Note
+                            </button>
+                          </form>
+                        )}
 
                         {req.onHoldReason && (
                           <div className="rounded-xl border border-orange-200 bg-orange-50/70 px-3.5 py-2.5 text-xs text-orange-900">

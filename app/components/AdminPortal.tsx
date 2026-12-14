@@ -738,20 +738,14 @@ export default function AdminPortal({
     scope: string,
     signature: string
   ): { allowed: boolean; key: string } => {
-    const key = createIdempotencyKey(
-      scope,
-      signature,
-      actionCycleRef.current
-    );
-    if (processedKeysRef.current.has(key)) {
-      showToast(
-        "Idempotent Action Deduplicated",
-        `Key ${key} already executed.`
-      );
-      return { allowed: false, key };
+    let cycle = actionCycleRef.current;
+    let key = createIdempotencyKey(scope, signature, cycle);
+    while (processedKeysRef.current.has(key)) {
+      cycle += 1;
+      key = createIdempotencyKey(scope, signature, cycle);
     }
     processedKeysRef.current.add(key);
-    actionCycleRef.current += 1;
+    actionCycleRef.current = cycle + 1;
     try {
       localStorage.setItem(
         ADMIN_STORAGE_KEYS.LEDGER,
@@ -761,6 +755,45 @@ export default function AdminPortal({
       // Ignore
     }
     return { allowed: true, key };
+  };
+
+  const getInProgressStaffNotes = (req: AdminRepairRequest) => {
+    if (req.status !== "In Progress") return [];
+    const entries = req.updatesTimeline ?? [];
+    return entries
+      .filter((u) => {
+        const actor = (u.updatedBy || "").trim();
+        const note = (u.note || "").trim();
+        if (!note) return false;
+        if (!actor || actor === "System" || actor.includes("(Admin)")) {
+          return false;
+        }
+        if (
+          note.startsWith("Admin ") ||
+          note.startsWith("Assigned to ") ||
+          note === "Assignment accepted by maintenance staff." ||
+          note.includes("accepted assignment") ||
+          note === "Repair work started on site." ||
+          note === "Repair resumed and moved back to In Progress." ||
+          note.includes("started repair work on") ||
+          note.startsWith("Placed on hold:") ||
+          note.includes("placed ") ||
+          note.includes("submitted a completion report")
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .map((u) => {
+        const prefix = `${u.updatedBy}: `;
+        const cleanNote = u.note.startsWith(prefix)
+          ? u.note.slice(prefix.length).trim()
+          : u.note.trim();
+        return {
+          ...u,
+          cleanNote,
+        };
+      });
   };
 
   const appendActivityLog = (
@@ -848,6 +881,12 @@ export default function AdminPortal({
                 (existing?.attachmentUrl ? existing.attachment : undefined),
               attachmentUrl: r.attachmentUrl ?? existing?.attachmentUrl,
               descriptionMarkdown: r.descriptionMarkdown,
+              technicianNotesMarkdown:
+                r.technicianNotesMarkdown ?? existing?.technicianNotesMarkdown,
+              updatesTimeline:
+                r.updatesTimeline.length > 0
+                  ? r.updatesTimeline
+                  : existing?.updatesTimeline,
               completionReport: r.completionReport
                 ? {
                     ...r.completionReport,
@@ -899,10 +938,39 @@ export default function AdminPortal({
     };
 
     loadShared();
+    const intervalId = window.setInterval(loadShared, 10_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadShared();
+      }
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === ADMIN_STORAGE_KEYS.REQUESTS && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setRepairRequests(parsed);
+        } catch {
+          // Ignore storage parse errors
+        }
+      }
+      if (e.key === ADMIN_STORAGE_KEYS.NOTIFICATIONS && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) setAdminNotifications(parsed);
+        } catch {
+          // Ignore storage parse errors
+        }
+      }
+    };
     window.addEventListener("focus", loadShared);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("storage", handleStorage);
     return () => {
       active = false;
+      window.clearInterval(intervalId);
       window.removeEventListener("focus", loadShared);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
@@ -3355,6 +3423,20 @@ export default function AdminPortal({
                                     <p className="text-xs text-slate-400 font-mono mt-0.5">
                                       {req.id} · {req.submittedAt}
                                     </p>
+                                    {(() => {
+                                      const staffNotes =
+                                        getInProgressStaffNotes(req);
+                                      if (staffNotes.length === 0) return null;
+                                      const latest = staffNotes[0];
+                                      return (
+                                        <div className="mt-1.5 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1.5 text-[11px] text-indigo-950">
+                                          <span className="font-bold text-indigo-700">
+                                            Staff Note ({latest.updatedBy}):
+                                          </span>{" "}
+                                          {latest.cleanNote}
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
                                 </div>
                               </td>
@@ -3715,6 +3797,27 @@ export default function AdminPortal({
                                         ? ` · Due ${req.targetCompletionDate}`
                                         : ""}
                                     </p>
+                                    {(() => {
+                                      const staffNotes =
+                                        getInProgressStaffNotes(req);
+                                      if (staffNotes.length === 0) return null;
+                                      const latest = staffNotes[0];
+                                      return (
+                                        <div className="mt-1.5 rounded-lg border border-indigo-200 bg-indigo-50/85 px-2.5 py-1.5 text-[11.5px] leading-snug text-indigo-950">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <span className="font-bold text-indigo-700">
+                                              Process Note · {latest.updatedBy}
+                                            </span>
+                                            <span className="text-[10px] text-indigo-500">
+                                              {latest.timestamp}
+                                            </span>
+                                          </div>
+                                          <p className="mt-0.5 text-slate-700">
+                                            {latest.cleanNote}
+                                          </p>
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
                                 </div>
                               </td>
@@ -4596,70 +4699,95 @@ export default function AdminPortal({
                 );
               };
 
+              const inProgressStaffNotesList = repairRequests
+                .filter((r) => !r.archived && r.status === "In Progress")
+                .map((req) => ({
+                  req,
+                  notes: getInProgressStaffNotes(req),
+                }))
+                .filter((item) => item.notes.length > 0);
+
               const waitingPanelContent = (
                 <div className="rounded-2xl border border-slate-200/85 bg-white shadow-2xs overflow-hidden">
                   <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70">
                     <div>
                       <h2 className="text-sm font-bold text-[#162338]">
-                        Approved requests waiting
+                        In-Progress Staff Notes
                       </h2>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Click Assign or drag onto a staff card
+                        Process notes from maintenance staff on active repairs
                       </p>
                     </div>
-                    <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-xs font-bold text-blue-700">
-                      {waitingRequests.length}
+                    <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+                      {inProgressStaffNotesList.length}
                     </span>
                   </div>
                   <div className="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
-                    {waitingRequests.length === 0 ? (
+                    {inProgressStaffNotesList.length === 0 ? (
                       <div className="p-8 text-center text-xs text-slate-400">
-                        All approved requests are currently assigned.
+                        No process notes submitted on in-progress tasks yet.
                       </div>
                     ) : (
-                      waitingRequests.map((req) => (
-                        <div
-                          key={req.id}
-                          draggable
-                          onDragStart={() => setDraggedRequestId(req.id)}
-                          onDragEnd={() => setDraggedRequestId(null)}
-                          className="p-4 space-y-2 hover:bg-slate-50/80 transition-colors cursor-grab active:cursor-grabbing"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-xs font-bold text-[#c89d3c]">
-                              {req.id}
-                            </span>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${priorityBadge(
-                                req.priority
-                              )}`}
-                            >
-                              {req.priority}
-                            </span>
+                      inProgressStaffNotesList.map(({ req, notes }) => {
+                        const latest = notes[0];
+                        return (
+                          <div
+                            key={req.id}
+                            className="p-4 space-y-2 hover:bg-slate-50/80 transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-xs font-bold text-[#c89d3c]">
+                                {req.id}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${priorityBadge(
+                                    req.priority
+                                  )}`}
+                                >
+                                  {req.priority}
+                                </span>
+                                <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                  In Progress
+                                </span>
+                              </div>
+                            </div>
+                            <p className="text-xs font-bold text-[#162338] leading-snug">
+                              {req.title}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {req.location} · {req.assignedStaff}
+                            </p>
+                            <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-[11.5px] text-slate-800">
+                              <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-indigo-700">
+                                <span>{latest.updatedBy}</span>
+                                <span className="font-normal text-indigo-500">
+                                  {latest.timestamp}
+                                </span>
+                              </div>
+                              <p className="mt-1 leading-snug">
+                                {latest.cleanNote}
+                              </p>
+                            </div>
+                            <div className="flex items-center justify-between pt-1">
+                              <span className="text-[10.5px] text-slate-400">
+                                {notes.length}{" "}
+                                {notes.length === 1 ? "note" : "notes"}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewingRequest(req);
+                                  setTaMobileDrawerOpen(false);
+                                }}
+                                className="rounded-lg bg-[#162338] hover:bg-[#1f314d] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                              >
+                                Details
+                              </button>
+                            </div>
                           </div>
-                          <p className="text-xs font-bold text-[#162338] leading-snug">
-                            {req.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {req.location}
-                          </p>
-                          <div className="flex items-center justify-between pt-1">
-                            <span className="text-[10.5px] text-slate-400">
-                              Target: {req.targetCompletionDate || "Not set"}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                openAssignStaffModal(req);
-                                setTaMobileDrawerOpen(false);
-                              }}
-                              className="rounded-lg bg-[#162338] hover:bg-[#1f314d] px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
-                            >
-                              Assign
-                            </button>
-                          </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>
@@ -4683,9 +4811,9 @@ export default function AdminPortal({
                       onClick={() => setTaMobileDrawerOpen(true)}
                       className="xl:hidden inline-flex items-center gap-2 rounded-xl bg-[#162338] px-4 py-2.5 text-xs font-semibold text-white cursor-pointer self-start sm:self-auto"
                     >
-                      <span>Approved requests waiting</span>
+                      <span>In-Progress Staff Notes</span>
                       <span className="rounded-full bg-[#d4a843] px-2 py-0.5 text-[10.5px] font-bold text-[#162338]">
-                        {waitingRequests.length}
+                        {inProgressStaffNotesList.length}
                       </span>
                     </button>
                   </div>
@@ -6825,6 +6953,38 @@ export default function AdminPortal({
                   content={viewingRequest.descriptionMarkdown}
                 />
               </div>
+
+              {(() => {
+                const staffNotes = getInProgressStaffNotes(viewingRequest);
+                if (staffNotes.length === 0) return null;
+                return (
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-2.5 text-xs">
+                    <p className="font-bold uppercase tracking-wider text-[10.5px] text-indigo-700">
+                      Maintenance Staff Process Notes (In Progress)
+                    </p>
+                    <div className="space-y-2">
+                      {staffNotes.map((noteItem) => (
+                        <div
+                          key={noteItem.id}
+                          className="rounded-lg border border-indigo-200/80 bg-white px-3 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold text-[#162338]">
+                              {noteItem.updatedBy}
+                            </span>
+                            <span className="text-slate-400">
+                              {noteItem.timestamp}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-slate-700 leading-relaxed">
+                            {noteItem.cleanNote}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {viewingRequest.rejectionReason && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 text-xs text-rose-800">

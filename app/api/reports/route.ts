@@ -239,7 +239,7 @@ export async function GET() {
       supabase
         .from("task_updates")
         .select("*")
-        .order("created_at", { ascending: true }),
+        .order("created_at", { ascending: false }),
       supabase.from("completion_reports").select("*"),
       supabase.from("completion_photos").select("*"),
       supabase
@@ -1017,6 +1017,38 @@ export async function POST(request: Request) {
             note: body.timelineNote,
             updated_by: body.updatedBy || "System",
           });
+
+          const isStaffAction =
+            Boolean(body.updatedBy) &&
+            !body.updatedBy!.includes("(Admin)") &&
+            body.updatedBy !== "System";
+
+          if (isStaffAction) {
+            const isProgressNote = Boolean(
+              body.activityTitle?.startsWith("Updated progress on")
+            );
+            const { data: admins } = await supabase
+              .from("users")
+              .select("id")
+              .eq("role", "admin");
+            if (admins && admins.length > 0) {
+              await supabase.from("notifications").insert(
+                admins.map((a) => ({
+                  user_id: a.id as string,
+                  report_id: reportId,
+                  title: isProgressNote
+                    ? `Staff Process Note (${reportId})`
+                    : body.activityTitle || `Staff Update (${reportId})`,
+                  message: body.timelineNote!,
+                  type:
+                    body.status === "Completed" || body.completionReport
+                      ? "completed"
+                      : "status",
+                  read: false,
+                }))
+              );
+            }
+          }
         }
 
         if (body.completionReport) {

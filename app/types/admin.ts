@@ -108,6 +108,14 @@ export interface AdminRepairRequest {
   attachment?: string;
   attachmentUrl?: string;
   descriptionMarkdown: string;
+  technicianNotesMarkdown?: string;
+  updatesTimeline?: {
+    id: string;
+    timestamp: string;
+    updatedBy: string;
+    status: AdminRepairStatus;
+    note: string;
+  }[];
   completionReport?: CrewCompletionReport;
 }
 
