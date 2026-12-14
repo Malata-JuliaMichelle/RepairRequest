@@ -72,7 +72,7 @@ export const INITIAL_REPORTS: ReportItem[] = [
     submittedAt: "2026-09-20",
     description:
       "The unit is running but is not cooling the Main AVR Theater properly.\n\n- **Observed issue:** Warm air blowing from main vent\n- **Impact:** Affects morning and afternoon presentations in `AVR`\n- **Safety notes:** Thermostat display flickers intermittently",
-    attachment: "ac-unit-avr.jpg",
+    attachment: undefined,
     status: "In Progress",
     priority: "High",
     category: "HVAC & Climate",
@@ -86,7 +86,7 @@ export const INITIAL_REPORTS: ReportItem[] = [
     submittedAt: "2026-09-21",
     description:
       "Water is entering near the Mezzanine Balcony after heavy rain.\n\n- **Location detail:** Above seating section `E-04` to `E-06` in `Function Hall`\n- **Action taken:** Temporary bucket placed by events staff\n- **Urgency:** Needs ceiling tile inspection before sound equipment is affected",
-    attachment: "function-hall-ceiling-leak.jpg",
+    attachment: undefined,
     status: "Pending",
     priority: "Urgent",
     category: "Plumbing & Structural",
@@ -100,7 +100,7 @@ export const INITIAL_REPORTS: ReportItem[] = [
     submittedAt: "2026-09-22",
     description:
       "Outlets along the east wall serving counter have no power.\n\n- **Checked:** Circuit breaker in kitchen panel tripped twice\n- **Resolution:** Facilities electrician replaced faulty GFCI module and verified load balance",
-    attachment: "dining-hall-outlet.jpg",
+    attachment: undefined,
     status: "Completed",
     priority: "High",
     category: "Electrical",
@@ -137,30 +137,10 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
 ];
 
 export function getAttachmentPreviewUrl(
-  attachmentName?: string,
+  _attachmentName?: string,
   attachmentUrl?: string
 ): string | null {
-  if (attachmentUrl) return attachmentUrl;
-  if (!attachmentName) return null;
-
-  // Fallback visual preview for legacy attachments where only the filename was stored
-  const safeName = attachmentName.replace(/[<>&"']/g, "");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
-    <defs>
-      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#162338"/>
-        <stop offset="100%" stop-color="#243b5a"/>
-      </linearGradient>
-    </defs>
-    <rect width="640" height="360" rx="16" fill="url(#bg)"/>
-    <rect x="24" y="24" width="592" height="312" rx="12" fill="none" stroke="#d4a843" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="6 6"/>
-    <circle cx="320" cy="135" r="38" fill="#1e314d" stroke="#d4a843" stroke-width="2"/>
-    <path d="M306 145 l10-13 l8 10 l12-16 l12 19 Z" fill="#d4a843"/>
-    <circle cx="312" cy="124" r="4" fill="#d4a843"/>
-    <text x="320" y="210" text-anchor="middle" fill="#ffffff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">${safeName}</text>
-    <text x="320" y="236" text-anchor="middle" fill="#9fb3ce" font-family="system-ui, sans-serif" font-size="13">Attached Campus Report Photo · Click "Load Local File" below to bind original image</text>
-  </svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  return attachmentUrl || null;
 }
 
 /**

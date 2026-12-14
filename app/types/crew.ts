@@ -152,7 +152,7 @@ export const INITIAL_CREW_REQUESTS: CrewRepairRequest[] = [
       "Check outdoor condenser unit and error code E4 before the 1:00 PM lecture.",
     priority: "Urgent",
     category: "HVAC & Climate",
-    attachment: "ac-unit-room201.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Split-type AC unit in `Room 201` is blowing warm air and displaying error code `E4`.\n\n- **Impact:** Afternoon lecture scheduled at 1:00 PM\n- **Requested check:** Inspect compressor relay and clean condenser coils",
     technicianNotesMarkdown:
@@ -190,7 +190,7 @@ export const INITIAL_CREW_REQUESTS: CrewRepairRequest[] = [
       "Shut off supply valve first and coordinate with Lab Coordinator.",
     priority: "High",
     category: "Plumbing & Structural",
-    attachment: "science-lab-faucet.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Main sink faucet at lab bench #3 drips continuously even when valve is fully closed.\n\n- **Note:** Shut-off valve underneath sink is currently closed to prevent water waste",
     technicianNotesMarkdown:
@@ -235,7 +235,7 @@ export const INITIAL_CREW_REQUESTS: CrewRepairRequest[] = [
     adminInstructions: "Secure door temporarily if sag worsens.",
     priority: "Medium",
     category: "Furniture & Fixtures",
-    attachment: "door-hinge-room105.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Top hinge on the main classroom entry door has backed-out screws causing the door to sag slightly.",
     technicianNotesMarkdown:
@@ -278,7 +278,7 @@ export const INITIAL_CREW_REQUESTS: CrewRepairRequest[] = [
     acceptedByStaff: true,
     priority: "Medium",
     category: "Safety & Lighting",
-    attachment: "library-2f-light.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Overhead LED troffer above the 2nd floor east study tables was flickering and went dark.",
     technicianNotesMarkdown:

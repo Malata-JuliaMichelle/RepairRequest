@@ -443,7 +443,7 @@ export async function GET() {
           (assignment?.assigned_by_name as string | null) || "Maria Lopez",
         acceptedByStaff: Boolean(assignment?.accepted_by_staff),
         archived: Boolean(r.archived),
-        attachment: att?.fileName,
+        attachment: att?.fileUrl ? att.fileName : undefined,
         attachmentUrl: att?.fileUrl,
         updatesTimeline: timeline,
         completionReport,

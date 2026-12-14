@@ -644,7 +644,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Dec 11, 10:42 AM",
     submittedDateIso: "2026-12-11",
     targetCompletionDate: "2026-12-14",
-    attachment: "projector-hdmi-avr.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "The HDMI wall connector in `Main AVR Theater` disconnects whenever a laptop cable is moved.\n\n- **Impact:** Delays slide presentations during morning briefings\n- **Requested action:** Replace HDMI keystone jack",
   },
@@ -661,7 +661,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Dec 09, 9:26 AM",
     submittedDateIso: "2026-12-09",
     targetCompletionDate: "2026-12-10",
-    attachment: "dining-exhaust-fan.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Loud mechanical vibration coming from **Exhaust Hood #2** in the Dining Hall kitchen.\n\n- **Assigned to:** `Pedro Reyes`\n- **Safety note:** Kitchen staff shut down hood #2 until fan bearing is replaced",
   },
@@ -678,7 +678,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Dec 10, 2:15 PM",
     submittedDateIso: "2026-12-10",
     targetCompletionDate: "2026-12-13",
-    attachment: "ac-compressor-function-hall.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Split-type AC unit shuts off every 10 minutes with breaker trip.\n\n- **Approved for dispatch:** Ready for HVAC technician assignment",
   },
@@ -695,7 +695,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Dec 08, 11:20 AM",
     submittedDateIso: "2026-12-08",
     targetCompletionDate: "2026-12-09",
-    attachment: "gym-shower-valve.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Continuous hot-water drip on shower stall #4 in the Campus Gymnasium locker room.",
   },
@@ -713,7 +713,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedDateIso: "2026-11-22",
     targetCompletionDate: "2026-11-25",
     completedAtIso: "2026-11-24",
-    attachment: "dance-room-lighting.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "LED driver replaced on studio sconce in `Main Dance Studio` and tested under load.",
   },
@@ -730,7 +730,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedAt: "Nov 28, 1:10 PM",
     submittedDateIso: "2026-11-28",
     targetCompletionDate: "2026-12-15",
-    attachment: "field-lighting-tower.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Awaiting replacement weatherproof floodlight ballast delivery from supplier.",
   },
@@ -748,7 +748,7 @@ export const INITIAL_ADMIN_REQUESTS: AdminRepairRequest[] = [
     submittedDateIso: "2026-11-18",
     rejectionReason:
       "Lost personal belongings should be reported to Campus Security Lost & Found rather than Facilities Repair.",
-    attachment: "function-hall-foyer.jpg",
+    attachment: undefined,
     descriptionMarkdown:
       "Reported missing personal charger at table C-02; redirected to Campus Security.",
   },

@@ -131,7 +131,15 @@ export default function CrewPortal({
                 r?.building === "Main Building" ||
                 r?.building === "Science Building"
             );
-            setRequests(hasLegacySeed ? INITIAL_CREW_REQUESTS : parsed);
+            setRequests(
+              hasLegacySeed
+                ? INITIAL_CREW_REQUESTS
+                : parsed.map((r: CrewRepairRequest) =>
+                    r.attachment && !r.attachmentUrl
+                      ? { ...r, attachment: undefined }
+                      : r
+                  )
+            );
           }
         }
         const savedNotifs = localStorage.getItem(
@@ -397,7 +405,9 @@ export default function CrewPortal({
                 onHoldReason: r.onHoldReason ?? existing?.onHoldReason,
                 priority: r.priority,
                 category: r.category || existing?.category || "General Maintenance",
-                attachment: r.attachment ?? existing?.attachment,
+                attachment:
+                  r.attachment ??
+                  (existing?.attachmentUrl ? existing.attachment : undefined),
                 attachmentUrl: r.attachmentUrl ?? existing?.attachmentUrl,
                 descriptionMarkdown: r.descriptionMarkdown,
                 technicianNotesMarkdown:

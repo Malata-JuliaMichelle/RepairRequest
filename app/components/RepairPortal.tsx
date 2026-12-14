@@ -163,7 +163,12 @@ export default function RepairPortal({
                 r?.location === "Room 301, Building A" ||
                 r?.location === "Library — 2nd Floor"
             );
-            return hasLegacySeed ? INITIAL_REPORTS : parsed;
+            if (hasLegacySeed) return INITIAL_REPORTS;
+            return parsed.map((r: ReportItem) =>
+              r.attachment && !r.attachmentUrl
+                ? { ...r, attachment: undefined }
+                : r
+            );
           }
         }
       } catch {
@@ -353,7 +358,9 @@ export default function RepairPortal({
               location: r.location,
               submittedAt: r.submittedDateIso || r.submittedAt,
               description: r.descriptionMarkdown,
-              attachment: r.attachment ?? existing?.attachment,
+              attachment:
+                r.attachment ??
+                (existing?.attachmentUrl ? existing.attachment : undefined),
               attachmentUrl: r.attachmentUrl ?? existing?.attachmentUrl,
               status: r.status,
               priority: r.priority,

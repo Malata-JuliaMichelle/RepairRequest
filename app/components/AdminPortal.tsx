@@ -407,16 +407,11 @@ export default function AdminPortal({
               if (hasLegacySeed) {
                 return INITIAL_ADMIN_REQUESTS;
               }
-              const fallbackById = new Map(
-                INITIAL_ADMIN_REQUESTS.map((r) => [r.id, r])
+              return parsed.map((req: AdminRepairRequest) =>
+                req.attachment && !req.attachmentUrl
+                  ? { ...req, attachment: undefined }
+                  : req
               );
-              return parsed.map((req: AdminRepairRequest) => {
-                if (req.attachment || req.attachmentUrl) return req;
-                const base = fallbackById.get(req.id);
-                return base?.attachment
-                  ? { ...req, attachment: base.attachment }
-                  : req;
-              });
             }
           }
         } catch {
@@ -840,7 +835,9 @@ export default function AdminPortal({
               completedAtIso: r.completedAtIso,
               rejectionReason: r.rejectionReason,
               archived: r.archived,
-              attachment: r.attachment ?? existing?.attachment,
+              attachment:
+                r.attachment ??
+                (existing?.attachmentUrl ? existing.attachment : undefined),
               attachmentUrl: r.attachmentUrl ?? existing?.attachmentUrl,
               descriptionMarkdown: r.descriptionMarkdown,
               completionReport: r.completionReport
