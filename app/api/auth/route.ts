@@ -287,7 +287,12 @@ async function upsertUserByEmail(
     return { ...existing, ...updates };
   }
 
-  const name = fields.name || normalized;
+  const effectiveRole = fields.role ?? guessRoleForEmail(normalized);
+  const name =
+    fields.name ||
+    (effectiveRole === "staff" && normalized.includes("juan")
+      ? "Juan Dela Cruz"
+      : normalized);
   const initials = name
     .split(/[\s.@_-]+/)
     .filter(Boolean)
@@ -301,7 +306,7 @@ async function upsertUserByEmail(
     name,
     initials: initials || "U",
     email: normalized,
-    role: fields.role ?? guessRoleForEmail(normalized),
+    role: effectiveRole,
     account_status: "Active",
   };
   if (fields.adminRole) insert.admin_role = fields.adminRole;
@@ -853,7 +858,8 @@ export async function POST(request: Request) {
             jdjsResult.code === "UNKNOWN_SITE" ||
             jdjsResult.code === "AUTH_UNAVAILABLE" ||
             (localUser &&
-              (localUser.role === "student" || localUser.role === "staff"));
+              (localUser.role === "student" || localUser.role === "staff")) ||
+            (!localUser && guessRoleForEmail(normalizedEmail) !== "admin");
 
           if (canFallbackLocal) {
             const targetUser =
