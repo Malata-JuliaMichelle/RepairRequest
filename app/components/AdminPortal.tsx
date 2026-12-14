@@ -44,7 +44,7 @@ interface AdminPortalProps {
 const ADMIN_STORAGE_KEYS = {
   STUDENTS: "jdjs_admin_students_v1",
   LOCATIONS: "jdjs_admin_locations_v1",
-  STAFF: "jdjs_admin_staff_v2",
+  STAFF: "jdjs_admin_staff_v3",
   LOGS: "jdjs_admin_logs_v1",
   REQUESTS: "jdjs_admin_requests_v1",
   NOTIFICATIONS: "jdjs_admin_notifications_v1",
@@ -352,15 +352,23 @@ export default function AdminPortal({
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
+            const normalizedParsed = (
+              parsed as MaintenanceStaffMember[]
+            ).map((s) => ({
+              ...s,
+              accountStatus: s.accountStatus ?? "Active",
+              specialty:
+                s.name.trim().toLowerCase() === "juan dela cruz"
+                  ? "All Specialties"
+                  : s.specialty,
+            }));
             const existingNames = new Set(
-              parsed.map((s: { name?: string }) =>
-                (s?.name || "").trim().toLowerCase()
-              )
+              normalizedParsed.map((s) => (s?.name || "").trim().toLowerCase())
             );
             const missingDefaults = INITIAL_STAFF.filter(
               (s) => !existingNames.has(s.name.trim().toLowerCase())
             );
-            return [...missingDefaults, ...parsed];
+            return [...missingDefaults, ...normalizedParsed];
           }
         }
       } catch {
@@ -2358,8 +2366,9 @@ export default function AdminPortal({
     specialty: string,
     category?: string
   ): boolean => {
-    if (!category) return false;
     const specNorm = specialty.trim().toLowerCase();
+    if (specNorm === "all specialties" || specNorm === "all") return true;
+    if (!category) return false;
     const catNorm = category.trim().toLowerCase();
     if (specNorm === catNorm) return true;
     const keywords = [
@@ -2411,15 +2420,26 @@ export default function AdminPortal({
   };
 
   const staffSpecialtyGroups = useMemo(() => {
-    const specialtiesToShow =
-      staffSpecialtyFilter === "All specialties"
-        ? Array.from(
-            new Set([
-              ...STAFF_SPECIALTIES,
-              ...staffList.map((s) => s.specialty),
-            ])
-          )
-        : [staffSpecialtyFilter];
+    if (staffSpecialtyFilter !== "All specialties") {
+      return [
+        {
+          specialty: staffSpecialtyFilter,
+          members: staffList.filter(
+            (m) =>
+              m.specialty === staffSpecialtyFilter ||
+              m.specialty === "All Specialties"
+          ),
+        },
+      ].filter((g) => g.members.length > 0);
+    }
+
+    const specialtiesToShow = Array.from(
+      new Set([
+        "All Specialties",
+        ...STAFF_SPECIALTIES,
+        ...staffList.map((s) => s.specialty),
+      ])
+    );
 
     return specialtiesToShow
       .map((spec) => ({
@@ -4211,7 +4231,8 @@ export default function AdminPortal({
                 </button>
                 {STAFF_SPECIALTIES.map((spec) => {
                   const count = staffList.filter(
-                    (s) => s.specialty === spec
+                    (s) =>
+                      s.specialty === spec || s.specialty === "All Specialties"
                   ).length;
                   if (count === 0) return null;
                   const active = staffSpecialtyFilter === spec;
@@ -4367,7 +4388,8 @@ export default function AdminPortal({
                 if (q && !member.name.toLowerCase().includes(q)) return false;
                 if (
                   taSpecialtyFilter !== "All specialties" &&
-                  member.specialty !== taSpecialtyFilter
+                  member.specialty !== taSpecialtyFilter &&
+                  member.specialty !== "All Specialties"
                 ) {
                   return false;
                 }

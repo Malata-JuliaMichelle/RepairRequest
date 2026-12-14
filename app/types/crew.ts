@@ -117,7 +117,7 @@ export const INITIAL_CREW_PROFILE: CrewProfile = {
   department: "Facilities & Engineering",
   accountStatus: "Active",
   email: "juan.delacruz@jdjs.edu",
-  specialty: "HVAC & General Maintenance",
+  specialty: "All Specialties",
   shift: "Day Shift (7:00 AM – 4:00 PM)",
   phone: "+63 (02) 8555-0142",
   emailAlerts: true,

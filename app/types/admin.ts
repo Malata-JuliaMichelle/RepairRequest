@@ -341,7 +341,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     initials: "JD",
     name: "Juan Dela Cruz",
     department: "Facilities & Engineering",
-    specialty: "General Maintenance",
+    specialty: "All Specialties",
     email: "juan.delacruz@jdjs.edu",
     status: "Available",
     activeAssignments: 0,
@@ -358,6 +358,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "On Assignment",
     activeAssignments: 3,
     completedRepairs: 48,
+    accountStatus: "Active",
   },
   {
     id: "STF-002",
@@ -368,6 +369,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 34,
+    accountStatus: "Active",
   },
   {
     id: "STF-003",
@@ -378,6 +380,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 0,
     completedRepairs: 29,
+    accountStatus: "Active",
   },
 
   // 2. Plumbing & Structural (3 staff)
@@ -390,6 +393,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "On Assignment",
     activeAssignments: 2,
     completedRepairs: 39,
+    accountStatus: "Active",
   },
   {
     id: "STF-005",
@@ -400,6 +404,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 41,
+    accountStatus: "Active",
   },
   {
     id: "STF-006",
@@ -407,9 +412,10 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     name: "Gabriel Castillo",
     email: "gabriel.castillo@jdjs.edu",
     specialty: "Plumbing & Structural",
-    status: "Off Duty",
+    status: "Available",
     activeAssignments: 0,
     completedRepairs: 27,
+    accountStatus: "Active",
   },
 
   // 3. Electrical (3 staff)
@@ -422,6 +428,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 62,
+    accountStatus: "Active",
   },
   {
     id: "STF-008",
@@ -432,6 +439,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "On Assignment",
     activeAssignments: 2,
     completedRepairs: 45,
+    accountStatus: "Active",
   },
   {
     id: "STF-009",
@@ -442,6 +450,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 0,
     completedRepairs: 38,
+    accountStatus: "Active",
   },
 
   // 4. IT & AV Equipment (3 staff)
@@ -454,6 +463,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 54,
+    accountStatus: "Active",
   },
   {
     id: "STF-011",
@@ -464,6 +474,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "On Assignment",
     activeAssignments: 2,
     completedRepairs: 33,
+    accountStatus: "Active",
   },
   {
     id: "STF-012",
@@ -474,6 +485,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 42,
+    accountStatus: "Active",
   },
 
   // 5. Furniture & Fixtures (3 staff)
@@ -486,6 +498,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 36,
+    accountStatus: "Active",
   },
   {
     id: "STF-014",
@@ -496,6 +509,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "On Assignment",
     activeAssignments: 2,
     completedRepairs: 31,
+    accountStatus: "Active",
   },
   {
     id: "STF-015",
@@ -506,6 +520,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 0,
     completedRepairs: 25,
+    accountStatus: "Active",
   },
 
   // 6. Safety & Lighting (3 staff)
@@ -518,6 +533,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 49,
+    accountStatus: "Active",
   },
   {
     id: "STF-017",
@@ -528,6 +544,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "On Assignment",
     activeAssignments: 2,
     completedRepairs: 37,
+    accountStatus: "Active",
   },
   {
     id: "STF-018",
@@ -535,9 +552,10 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     name: "Andres Tolentino",
     email: "andres.tolentino@jdjs.edu",
     specialty: "Safety & Lighting",
-    status: "Off Duty",
+    status: "Available",
     activeAssignments: 0,
     completedRepairs: 28,
+    accountStatus: "Active",
   },
 
   // 7. General Maintenance (3 staff)
@@ -550,6 +568,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 1,
     completedRepairs: 58,
+    accountStatus: "Active",
   },
   {
     id: "STF-020",
@@ -560,6 +579,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "On Assignment",
     activeAssignments: 3,
     completedRepairs: 44,
+    accountStatus: "Active",
   },
   {
     id: "STF-021",
@@ -570,6 +590,7 @@ export const INITIAL_STAFF: MaintenanceStaffMember[] = [
     status: "Available",
     activeAssignments: 0,
     completedRepairs: 35,
+    accountStatus: "Active",
   },
 ];
 
